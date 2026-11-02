@@ -86,7 +86,7 @@
   </style>
 </head>
 <body>
-  <div class="header">💪 Gym Tracker</div>
+  <div class="header">◈ Life Quest <span style="margin-left:auto;font-size:12px;opacity:.5">Gym Tracker</span></div>
 
   <div class="page">
     <div class="card" id="user-card" onclick="location.href='/profile.html'" style="cursor:pointer">
@@ -233,6 +233,7 @@
       try {
         const row = await api.put(`/api/habits/${date}`, { habit, status: next });
         habits[date] = row;
+        window.dispatchEvent(new Event('habits-updated'));
       } catch (e) {
         habits[date] = { ...(habits[date] || {}), [habit]: current };
         renderHabits('Не удалось сохранить отметку');
@@ -330,5 +331,7 @@
     loadWorkouts();
     loadHabits();
   </script>
+  <nav class="life-bottom" aria-label="Основная навигация"><a href="/">◈ Мой день</a><a href="/history.html">История</a><a href="/exercises.html">Программы</a><a href="/profile.html">Профиль</a></nav>
+  <script src="/js/life.js"></script>
 </body>
 </html>
