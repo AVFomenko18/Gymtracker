@@ -150,7 +150,10 @@
     async function loadCoachTools() {
       const profile = await api.get('/api/me');
       if (!profile) return;
-      document.getElementById('coach-tools').hidden = profile.role !== 'coach';
+      if (profile.role === 'coach') {
+        document.getElementById('coach-tools').hidden = false;
+        return;
+      }
       document.getElementById('coach-connection').hidden = false;
       await renderCoachConnection();
     }

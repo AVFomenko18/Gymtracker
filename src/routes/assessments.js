@@ -40,7 +40,8 @@ router.post('/', async (req, res) => {
     `INSERT INTO assessments (user_id, client_name, test_date, total_score, data, trainee_id)
      SELECT $1, $2, COALESCE($3, CURRENT_DATE), $4, $5, $6
      WHERE $6::bigint IS NULL OR EXISTS (
-       SELECT 1 FROM coach_links WHERE coach_id = $1 AND trainee_id = $6
+       SELECT 1 FROM coach_links l JOIN users u ON u.id = l.trainee_id
+       WHERE l.coach_id = $1 AND l.trainee_id = $6 AND u.role = 'user'
      )
      RETURNING id`,
     [req.dbUser.id, client_name, test_date || null, total_score ?? null, data, trainee_id]
@@ -59,7 +60,8 @@ router.put('/:id/trainee', async (req, res) => {
     `UPDATE assessments SET trainee_id = $3
      WHERE id = $1 AND user_id = $2
        AND ($3::bigint IS NULL OR EXISTS (
-         SELECT 1 FROM coach_links WHERE trainee_id = $3 AND coach_id = $2
+         SELECT 1 FROM coach_links l JOIN users u ON u.id = l.trainee_id
+         WHERE l.trainee_id = $3 AND l.coach_id = $2 AND u.role = 'user'
        ))
      RETURNING id`,
     [req.params.id, req.dbUser.id, trainee_id]

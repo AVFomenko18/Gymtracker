@@ -8,6 +8,13 @@ router.use((req, res, next) => {
   next();
 });
 
+router.use('/connection', (req, res, next) => {
+  if (req.dbUser.role === 'coach') {
+    return res.status(403).json({ error: 'Подключение тренера доступно подопечным' });
+  }
+  next();
+});
+
 router.get('/connection', async (req, res) => {
   const { rows } = await pool.query(
     `SELECT u.name, u.username, l.share_details FROM coach_links l JOIN users u ON u.id = l.coach_id
@@ -42,7 +49,7 @@ router.delete('/connection', async (req, res) => {
 router.get('/trainees', requireCoach, async (req, res) => {
   const { rows } = await pool.query(
     `SELECT u.id, u.name, u.username, l.share_details FROM coach_links l JOIN users u ON u.id = l.trainee_id
-     WHERE l.coach_id = $1 ORDER BY u.name, u.id`,
+     WHERE l.coach_id = $1 AND u.role = 'user' ORDER BY u.name, u.id`,
     [req.dbUser.id]
   );
   res.json(rows);
@@ -63,7 +70,8 @@ router.get('/trainees/:id/details', requireCoach, async (req, res) => {
           SELECT name, eaten_at, calories, protein, fat, carbs
           FROM meals WHERE user_id = l.trainee_id ORDER BY eaten_at DESC, id DESC LIMIT 200
        ) m) AS meals
-     FROM coach_links l WHERE l.coach_id = $1 AND l.trainee_id = $2 AND l.share_details`,
+     FROM coach_links l JOIN users u ON u.id = l.trainee_id
+     WHERE l.coach_id = $1 AND l.trainee_id = $2 AND l.share_details AND u.role = 'user'`,
     [req.dbUser.id, traineeId]
   );
   if (!rows.length) return res.status(403).json({ error: 'Подопечный ещё не открыл доступ к замерам и питанию' });
@@ -76,7 +84,8 @@ router.get('/trainees/:id/workouts', requireCoach, async (req, res) => {
   const { rows } = await pool.query(
     `WITH recent_workouts AS (
        SELECT w.id, w.date FROM coach_links l JOIN workouts w ON w.user_id = l.trainee_id
-       WHERE l.coach_id = $1 AND l.trainee_id = $2
+       JOIN users u ON u.id = l.trainee_id
+       WHERE l.coach_id = $1 AND l.trainee_id = $2 AND u.role = 'user'
        ORDER BY w.date DESC, w.id DESC LIMIT 90
      )
      SELECT w.id, TO_CHAR(w.date, 'YYYY-MM-DD') AS date,
