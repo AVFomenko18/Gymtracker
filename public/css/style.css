@@ -77,14 +77,9 @@ body {
 
 /* Page */
 .page { padding: 16px; }
-.home-screen .header {
-  background: linear-gradient(180deg, var(--app-wash), var(--app-background));
-  border-bottom: 0;
-  font-size: clamp(24px, 7vw, 32px);
-  letter-spacing: -.035em;
-  padding-top: 24px;
-}
-.home-screen .page { padding-top: 6px; }
+.home-canvas { background-color: var(--app-wash); }
+.home-screen { background: linear-gradient(var(--app-wash), var(--app-background) 130px); }
+.home-screen .page { padding-top: 28px; }
 
 /* Card */
 .card {

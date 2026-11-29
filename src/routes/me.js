@@ -7,6 +7,7 @@ router.get('/', (req, res) => {
     id: req.dbUser.id,
     name: req.dbUser.name,
     username: req.dbUser.username,
+    role: req.dbUser.role,
     avatar_data: req.dbUser.avatar_data,
     goals: req.dbUser.goals_json,
   });

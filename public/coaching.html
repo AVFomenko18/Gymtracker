@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Тренировки подопечных</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .coach-status { color: var(--app-muted); margin: 12px 0; }
+    .session-title { font-size: 16px; margin-bottom: 8px; }
+    .session-set { justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
+    .session-set strong { white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <button class="btn-back" type="button" aria-label="Назад в профиль" onclick="location.href='/profile.html'">←</button>
+    🏋️ Тренировки подопечных
+  </header>
+  <main class="page">
+    <label for="trainee" id="trainee-label" hidden>Подопечный</label>
+    <select id="trainee" hidden></select>
+    <p id="coach-status" class="coach-status" role="status">Загрузка…</p>
+    <div id="sessions"></div>
+  </main>
+  <script src="/js/api.js"></script>
+  <script>
+    const selector = document.getElementById('trainee');
+    const status = document.getElementById('coach-status');
+    const list = document.getElementById('sessions');
+    let loadVersion = 0;
+
+    async function loadWorkouts() {
+      const version = ++loadVersion;
+      list.replaceChildren();
+      status.textContent = 'Загрузка тренировок…';
+      try {
+        const workouts = await api.get(`/api/coaching/trainees/${encodeURIComponent(selector.value)}/workouts`);
+        if (version !== loadVersion || !workouts) return;
+        status.textContent = workouts.length ? 'Последние тренировки' : 'Записанных тренировок пока нет.';
+        for (const workout of workouts) {
+          const card = document.createElement('article');
+          card.className = 'card';
+          const title = document.createElement('h2');
+          title.className = 'session-title';
+          title.textContent = new Date(workout.date + 'T12:00:00').toLocaleDateString('ru-RU', { dateStyle: 'long' });
+          card.append(title);
+          if (!workout.sets.length) card.append('Нет записанных подходов');
+          for (const set of workout.sets) {
+            const row = document.createElement('div');
+            row.className = 'set-row session-set';
+            const name = document.createElement('span');
+            name.textContent = set.name;
+            const values = document.createElement('strong');
+            values.textContent = `${Number(set.weight)} кг × ${set.reps}`;
+            row.append(name, values);
+            card.append(row);
+          }
+          list.append(card);
+        }
+      } catch (error) {
+        if (version === loadVersion) status.textContent = error.message;
+      }
+    }
+
+    async function start() {
+      const trainees = await api.get('/api/coaching/trainees');
+      if (!trainees) return;
+      if (!trainees.length) {
+        status.textContent = 'Пока никто не подключил вас как тренера.';
+        return;
+      }
+      for (const trainee of trainees) {
+        selector.add(new Option(`${trainee.name} · ${trainee.username}`, trainee.id));
+      }
+      document.getElementById('trainee-label').hidden = false;
+      selector.hidden = false;
+      selector.onchange = loadWorkouts;
+      await loadWorkouts();
+    }
+
+    start().catch(error => { status.textContent = error.message; });
+  </script>
+</body>
+</html>

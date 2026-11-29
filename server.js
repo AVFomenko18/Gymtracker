@@ -11,6 +11,9 @@ const mealsRouter = require('./src/routes/meals');
 const programsRouter = require('./src/routes/programs');
 const assessmentsRouter = require('./src/routes/assessments');
 const habitsRouter = require('./src/routes/habits');
+const coachingRouter = require('./src/routes/coaching');
+const requireCoach = require('./src/middleware/coach');
+const prepareCoachSchema = require('./src/coach-schema');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -29,7 +32,8 @@ app.use('/api/workouts', authMiddleware, workoutsRouter);
 app.use('/api/measurements', authMiddleware, measurementsRouter);
 app.use('/api/meals', authMiddleware, mealsRouter);
 app.use('/api/programs', authMiddleware, programsRouter);
-app.use('/api/assessments', authMiddleware, assessmentsRouter);
+app.use('/api/assessments', authMiddleware, requireCoach, assessmentsRouter);
+app.use('/api/coaching', authMiddleware, coachingRouter);
 app.use('/api/habits', authMiddleware, habitsRouter);
 
 app.use((err, req, res, next) => {
@@ -37,8 +41,11 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: err.message || 'Ошибка сервера' });
 });
 
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+prepareCoachSchema().then(() => {
+  app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+}).catch(err => {
+  console.error('Coach schema migration failed:', err.message);
+  process.exit(1);
 });
 
 const pool = require('./src/db');

@@ -123,7 +123,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 }
 </style>
 </head>
-<body>
+<body hidden>
 
 <div class="saved" id="toast">Сохранено</div>
 
@@ -258,7 +258,22 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 <script src="/js/api.js"></script>
 <script src="/js/cache.js"></script>
 <script>
-if (!localStorage.getItem('gymToken')) { location.href = '/login.html'; }
+(async function startAssessment() {
+if (!localStorage.getItem('gymToken')) {
+  location.replace('/login.html');
+  return;
+}
+const profile = await api.get('/api/me').catch(() => null);
+if (!profile) {
+  location.replace(localStorage.getItem('gymToken') ? '/profile.html' : '/login.html');
+  return;
+}
+if (profile.role !== 'coach') {
+  location.replace('/profile.html');
+  return;
+}
+const draftKey = 'ipro:' + profile.id;
+const recordKey = 'ipro_current_id:' + profile.id;
 
 /* ---------- data ---------- */
 const OHS=[
@@ -319,10 +334,10 @@ const HQT=[
 
 /* ---------- state ---------- */
 let S={};
-try{S=JSON.parse(localStorage.getItem('ipro')||'{}')}catch(e){S={}}
-let currentAssessmentId = sessionStorage.getItem('ipro_current_id') ? parseInt(sessionStorage.getItem('ipro_current_id')) : null;
+try{S=JSON.parse(localStorage.getItem(draftKey)||'{}')}catch(e){S={}}
+let currentAssessmentId = sessionStorage.getItem(recordKey) ? parseInt(sessionStorage.getItem(recordKey)) : null;
 
-function save(){localStorage.setItem('ipro',JSON.stringify(S));toast()}
+function save(){localStorage.setItem(draftKey,JSON.stringify(S));toast()}
 let tid;function toast(msg){const t=document.getElementById('toast');
   if(msg) t.textContent=msg;
   t.classList.add('show');clearTimeout(tid);tid=setTimeout(()=>{t.classList.remove('show');t.textContent='Сохранено';},1400)}
@@ -450,7 +465,7 @@ function tab(p){
 }
 function clearAll(){
   if(!confirm('Очистить форму для новой оценки? Несохранённые правки будут потеряны.'))return;
-  S={};localStorage.removeItem('ipro');sessionStorage.removeItem('ipro_current_id');location.reload();
+  S={};localStorage.removeItem(draftKey);sessionStorage.removeItem(recordKey);location.reload();
 }
 
 /* ---------- save to database ---------- */
@@ -478,7 +493,7 @@ async function saveToServer(){
     }else{
       const res=await api.post('/api/assessments',payload);
       currentAssessmentId=res.id;
-      sessionStorage.setItem('ipro_current_id',String(currentAssessmentId));
+      sessionStorage.setItem(recordKey,String(currentAssessmentId));
     }
     updateRecordStatus();
     toast('Сохранено в базу');
@@ -521,8 +536,8 @@ async function loadAssessment(id){
   try{
     const rec=await api.get(`/api/assessments/${id}`);
     S=rec.data||{};
-    localStorage.setItem('ipro',JSON.stringify(S));
-    sessionStorage.setItem('ipro_current_id',String(rec.id));
+    localStorage.setItem(draftKey,JSON.stringify(S));
+    sessionStorage.setItem(recordKey,String(rec.id));
     location.reload();
   }catch(err){
     alert('Ошибка загрузки записи: '+err.message);
@@ -535,7 +550,7 @@ async function deleteAssessment(id){
     await api.delete(`/api/assessments/${id}`);
     if(currentAssessmentId===id){
       currentAssessmentId=null;
-      sessionStorage.removeItem('ipro_current_id');
+      sessionStorage.removeItem(recordKey);
       updateRecordStatus();
     }
     refreshClientList();
@@ -592,6 +607,9 @@ function exportPDF(){
     alert('Не удалось сохранить. Сделай скриншоты формы как временный вариант, сообщи об ошибке.');
   }
 }
+Object.assign(window, { tab, clearAll, saveToServer, exportPDF, loadAssessment, deleteAssessment });
+document.body.hidden = false;
+})();
 </script>
 </body>
 </html>
