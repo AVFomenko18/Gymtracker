@@ -11,7 +11,6 @@ const mealsRouter = require('./src/routes/meals');
 const programsRouter = require('./src/routes/programs');
 const assessmentsRouter = require('./src/routes/assessments');
 const habitsRouter = require('./src/routes/habits');
-const gameRouter = require('./src/routes/game');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -32,7 +31,6 @@ app.use('/api/meals', authMiddleware, mealsRouter);
 app.use('/api/programs', authMiddleware, programsRouter);
 app.use('/api/assessments', authMiddleware, assessmentsRouter);
 app.use('/api/habits', authMiddleware, habitsRouter);
-app.use('/api/game', authMiddleware, gameRouter);
 
 app.use((err, req, res, next) => {
   console.error('Server error:', err.message, err.stack);
