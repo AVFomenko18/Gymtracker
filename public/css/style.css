@@ -265,6 +265,7 @@ select:focus { outline: none; border-color: var(--tg-theme-button-color, #2481cc
 .spinner { text-align: center; padding: 30px; opacity: 0.4; font-size: 14px; }
 
 button { font-family: inherit; }
+input[type=date] { min-inline-size: 0; -webkit-min-logical-width: 0; }
 button:focus-visible { outline: 2px solid var(--tg-theme-button-color); outline-offset: 2px; }
 .btn-primary, .btn-outline, .input-field { min-height: 44px; }
 .input-field { font-size: 16px; }

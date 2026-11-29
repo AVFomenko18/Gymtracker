@@ -44,7 +44,12 @@ input[type=text],input[type=date],input[type=number],textarea,select{
 textarea{min-height:64px;resize:vertical}
 input:focus,textarea:focus,select:focus{outline:none;border-color:var(--acc)}
 .row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
-.row input[type=date]{display:block;min-inline-size:0}
+.field-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.field-pair > div{min-width:0}
+.field-pair input,input[type=date] {
+  display:block; box-sizing:border-box; min-inline-size:0; max-inline-size:100%;
+}
+input[type=date]{-webkit-min-logical-width:0}
 .chk{display:flex;align-items:flex-start;gap:10px;padding:9px 4px;
   border-bottom:1px solid var(--line);cursor:pointer}
 .chk:last-child{border-bottom:0}
@@ -91,6 +96,7 @@ td input{padding:7px 6px;font-size:14px}
 button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
 @media screen and (max-width:560px){
+  .field-pair{grid-template-columns:minmax(0,1fr);gap:0}
   #ohs table,#ohs tbody{display:block}
   #ohs thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   #ohs tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;
@@ -100,9 +106,6 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
   #ohs td:nth-child(3){grid-column:1/-1;grid-row:2}
   #ohs .scorecell{grid-column:3;grid-row:1}
   #rom table{min-width:440px}
-}
-@media screen and (max-width:370px){
-  #hq .row{display:grid;grid-template-columns:minmax(0,1fr)}
 }
 
 @media print{
@@ -193,9 +196,9 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
   <div class="card">
     <label>Фамилия, имя, отчество</label><input type="text" data-k="hq_fio">
-    <div class="row">
-      <div><label>Дата рождения</label><input type="date" data-k="hq_dob"></div>
-      <div><label>Город</label><input type="text" data-k="hq_city"></div>
+    <div class="field-pair">
+      <div><label for="hq-dob">Дата рождения</label><input id="hq-dob" type="date" data-k="hq_dob"></div>
+      <div><label for="hq-city">Город</label><input id="hq-city" type="text" data-k="hq_city"></div>
     </div>
   </div>
 
@@ -232,9 +235,9 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
   </div>
 
   <div class="card">
-    <div class="row">
-      <div><label>Дата заполнения</label><input type="date" data-k="hq_sign_date"></div>
-      <div><label>Расшифровка подписи</label><input type="text" data-k="hq_sign_name"></div>
+    <div class="field-pair">
+      <div><label for="hq-sign-date">Дата заполнения</label><input id="hq-sign-date" type="date" data-k="hq_sign_date"></div>
+      <div><label for="hq-sign-name">Расшифровка подписи</label><input id="hq-sign-name" type="text" data-k="hq_sign_name"></div>
     </div>
     <div class="note">Подпись ставится на распечатанном/сохранённом PDF.</div>
   </div>
