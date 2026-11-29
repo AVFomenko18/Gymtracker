@@ -49,7 +49,6 @@
     .success-msg { color: #38a169; font-size: 14px; text-align: center; min-height: 20px; margin-bottom: 8px; }
     .avatar-circle, .btn-save { background: var(--app-blue-soft); color: var(--tg-theme-button-color); }
     .field-input, .field-readonly { background: var(--app-field); border-color: var(--app-line); }
-    .coach-help { font-size: 14px; margin: 8px 0 12px; color: var(--app-muted); }
     .coach-link { margin-top: 10px; text-align: center; text-decoration: none; }
   </style>
 </head>
@@ -89,18 +88,8 @@
       <a class="btn-primary coach-link" href="/coaching.html">🏋️ Мои подопечные</a>
     </div>
 
-    <div class="card" id="coach-connection" hidden>
-      <strong>Мой тренер</strong>
-      <p class="coach-help" id="coach-connection-status" aria-live="polite"></p>
-      <form id="coach-connection-form">
-        <label class="field-label" for="coach-username">Логин тренера</label>
-        <input class="field-input" id="coach-username" type="text" required maxlength="100" autocapitalize="none">
-        <p class="coach-help">Подключённый тренер сможет просматривать историю ваших тренировок.</p>
-        <label class="coach-help" style="display:block"><input type="checkbox" id="coach-share-details"> Показывать тренеру мои замеры и дневник питания</label>
-        <button type="submit" class="btn-primary" id="save-coach">Подключить тренера</button>
-      </form>
-      <button type="button" class="btn-logout" id="disconnect-coach" hidden>Отключить тренера</button>
-      <p class="coach-help" id="coach-message" role="status"></p>
+    <div class="card" id="health-profile" hidden>
+      <a class="btn-primary coach-link" href="/assessment.html?self=1">Моя анкета здоровья</a>
     </div>
 
     <!-- Logout -->
@@ -122,55 +111,12 @@
     document.getElementById('username-display').textContent = username;
     setAvatar(avatar, name);
 
-    async function renderCoachConnection() {
-      const { coach } = await api.get('/api/coaching/connection');
-      document.getElementById('coach-connection-status').textContent = coach
-        ? `${coach.name} · ${coach.username}` : 'Тренер не подключён';
-      document.getElementById('disconnect-coach').hidden = !coach;
-      document.getElementById('coach-username').value = coach?.username || '';
-      document.getElementById('coach-share-details').checked = Boolean(coach?.share_details);
-      document.getElementById('save-coach').textContent = coach ? 'Сохранить доступ' : 'Подключить тренера';
-    }
-
-    async function changeCoach(change) {
-      const message = document.getElementById('coach-message');
-      const controls = document.querySelectorAll('#coach-connection button, #coach-connection input');
-      controls.forEach(control => control.disabled = true);
-      message.textContent = '';
-      try {
-        await change();
-        await renderCoachConnection();
-      } catch (error) {
-        message.textContent = error.message;
-      } finally {
-        controls.forEach(control => control.disabled = false);
-      }
-    }
-
-    async function loadCoachTools() {
-      const profile = await api.get('/api/me');
-      if (!profile) return;
-      if (profile.role === 'coach') {
-        document.getElementById('coach-tools').hidden = false;
-        return;
-      }
-      document.getElementById('coach-connection').hidden = false;
-      await renderCoachConnection();
-    }
-
-    document.getElementById('coach-connection-form').onsubmit = event => {
-      event.preventDefault();
-      const username = document.getElementById('coach-username').value;
-      const share_details = document.getElementById('coach-share-details').checked;
-      changeCoach(() => api.put('/api/coaching/connection', { username, share_details }));
-    };
-    document.getElementById('disconnect-coach').onclick = () => {
-      changeCoach(() => api.delete('/api/coaching/connection'));
-    };
     if (localStorage.getItem('gymToken')) {
-      loadCoachTools().catch(error => {
-        document.getElementById('coach-message').textContent = error.message;
-      });
+      api.get('/api/me').then(profile => {
+        if (!profile) return;
+        document.getElementById('coach-tools').hidden = profile.role !== 'coach';
+        document.getElementById('health-profile').hidden = profile.role === 'coach';
+      }).catch(() => {});
     }
 
     function setAvatar(data, displayName) {

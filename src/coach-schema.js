@@ -43,6 +43,47 @@ function prepareCoachSchema() {
       REFERENCES users(id) ON DELETE SET NULL;
     CREATE INDEX IF NOT EXISTS idx_assessments_user ON assessments(user_id);
     ALTER TABLE body_measurements ADD COLUMN IF NOT EXISTS abdomen_sides_cm NUMERIC(5,2);
+
+    CREATE TABLE IF NOT EXISTS health_questionnaires (
+      user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      data JSONB NOT NULL,
+      submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS habit_settings (
+      user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      definitions JSONB NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS daily_habits (
+      id BIGSERIAL PRIMARY KEY,
+      user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      date DATE NOT NULL,
+      english BOOLEAN NOT NULL DEFAULT FALSE,
+      activity BOOLEAN NOT NULL DEFAULT FALSE,
+      nutrition BOOLEAN NOT NULL DEFAULT FALSE,
+      vibe_coding BOOLEAN NOT NULL DEFAULT FALSE,
+      english_missed BOOLEAN NOT NULL DEFAULT FALSE,
+      activity_missed BOOLEAN NOT NULL DEFAULT FALSE,
+      nutrition_missed BOOLEAN NOT NULL DEFAULT FALSE,
+      vibe_coding_missed BOOLEAN NOT NULL DEFAULT FALSE,
+      updated_at TIMESTAMPTZ DEFAULT NOW(),
+      UNIQUE (user_id, date)
+    );
+    ALTER TABLE daily_habits ADD COLUMN IF NOT EXISTS english_missed BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE daily_habits ADD COLUMN IF NOT EXISTS activity_missed BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE daily_habits ADD COLUMN IF NOT EXISTS nutrition_missed BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE daily_habits ADD COLUMN IF NOT EXISTS vibe_coding BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE daily_habits ADD COLUMN IF NOT EXISTS vibe_coding_missed BOOLEAN NOT NULL DEFAULT FALSE;
+    CREATE INDEX IF NOT EXISTS idx_daily_habits_user_date ON daily_habits(user_id, date);
+
+    CREATE TABLE IF NOT EXISTS personal_habit_marks (
+      user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+      habit_id UUID NOT NULL,
+      date DATE NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending', 'done', 'missed')),
+      PRIMARY KEY (user_id, date, habit_id)
+    );
   `);
 }
 

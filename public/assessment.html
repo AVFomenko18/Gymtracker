@@ -273,18 +273,34 @@ if (!profile) {
   location.replace(localStorage.getItem('gymToken') ? '/profile.html' : '/login.html');
   return;
 }
-if (profile.role !== 'coach') {
+const locationParams = new URLSearchParams(location.search);
+const selfMode = locationParams.get('self') === '1' && profile.role !== 'coach';
+const sharedUserId = profile.role === 'coach' ? locationParams.get('health') : null;
+const healthMode = selfMode || Boolean(sharedUserId);
+if (profile.role !== 'coach' && !selfMode) {
   location.replace('/profile.html');
   return;
 }
-const locationParams = new URLSearchParams(location.search);
 const requestedRecord = locationParams.get('open');
 const traineeId = locationParams.get('trainee');
 const draftId = requestedRecord ? 'record-' + requestedRecord : locationParams.get('draft');
 const storageSuffix = profile.id + (draftId ? ':' + draftId : '');
 const draftKey = 'ipro:' + storageSuffix;
 const recordKey = 'ipro_current_id:' + storageSuffix;
-if (requestedRecord) {
+let healthData = null;
+if (healthMode) {
+  try {
+    const path = sharedUserId ? '/received/' + encodeURIComponent(sharedUserId) : '/mine';
+    const response = await api.get('/api/health-questionnaires' + path);
+    if (!response) return;
+    healthData = response.data;
+  } catch (error) {
+    alert(error.message);
+    location.replace(sharedUserId ? '/coaching.html' : '/');
+    return;
+  }
+}
+if (requestedRecord && !healthMode) {
   try {
     const record = await api.get('/api/assessments/' + encodeURIComponent(requestedRecord));
     if (!record) return;
@@ -356,11 +372,16 @@ const HQT=[
 ];
 
 /* ---------- state ---------- */
-let S={};
-try{S=JSON.parse(localStorage.getItem(draftKey)||'{}')}catch(e){S={}}
+let S=healthMode ? (healthData || { hq_fio: profile.name || '' }) : {};
+if (!healthMode) {
+  try{S=JSON.parse(localStorage.getItem(draftKey)||'{}')}catch(e){S={}}
+}
 let currentAssessmentId = sessionStorage.getItem(recordKey) ? parseInt(sessionStorage.getItem(recordKey)) : null;
 
-function save(){localStorage.setItem(draftKey,JSON.stringify(S));toast()}
+function save(){
+  if (healthMode) return;
+  localStorage.setItem(draftKey,JSON.stringify(S));toast();
+}
 let tid;function toast(msg){const t=document.getElementById('toast');
   if(msg) t.textContent=msg;
   t.classList.add('show');clearTimeout(tid);tid=setTimeout(()=>{t.classList.remove('show');t.textContent='Сохранено';},1400)}
@@ -501,6 +522,7 @@ function updateRecordStatus(){
 }
 
 async function saveToServer(){
+  if (healthMode) return;
   const clientName=(S.fa_fio||S.hq_fio||'').trim();
   if(!clientName){
     alert('Укажи ФИО клиента (поле «ФИО» в разделе «Функц. оценка») перед сохранением.');
@@ -623,8 +645,58 @@ function exportPDF(){
   }
 }
 Object.assign(window, { tab, clearAll, saveToServer, exportPDF, loadAssessment, deleteAssessment });
+if (healthMode) {
+  document.querySelector('.tabs').hidden = true;
+  document.querySelector('.tabs').style.display = 'none';
+  document.querySelector('.hd-title').textContent = 'Анкета здоровья';
+  document.getElementById('assessment-back').onclick = () => { location.href = sharedUserId ? '/coaching.html' : '/'; };
+  tab('hq');
+  const bar = document.querySelector('.bar');
+  if (sharedUserId) {
+    bar.style.display = 'none';
+    document.querySelectorAll('#hq input, #hq textarea').forEach(field => { field.disabled = true; });
+  } else {
+    const sharing = document.createElement('div');
+    sharing.className = 'card';
+    sharing.innerHTML = '<label class="chk"><input type="checkbox" id="health-share"><span>Я согласен передать ответы анкеты двум тренерам Gym Tracker: Sashechka и kontujeni.</span></label>';
+    if (healthData) {
+      const revoke = document.createElement('button');
+      revoke.type = 'button';
+      revoke.className = 'btn clr';
+      revoke.textContent = 'Отозвать анкету';
+      revoke.onclick = async () => {
+        if (!confirm('Удалить анкету и отозвать доступ тренеров к ответам?')) return;
+        try {
+          if (await api.delete('/api/health-questionnaires/mine')) location.href = '/';
+        } catch (error) { alert(error.message); }
+      };
+      sharing.append(revoke);
+    }
+    document.getElementById('hq').append(sharing);
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.className = 'btn save';
+    action.textContent = 'Сохранить и отправить';
+    const buttonRow = bar.querySelector('.max');
+    buttonRow.style.gridTemplateColumns = '1fr';
+    buttonRow.replaceChildren(action);
+    action.onclick = async () => {
+      if (!document.getElementById('health-share').checked) {
+        sharing.scrollIntoView({block:'center'});
+        document.getElementById('health-share').focus();
+        return;
+      }
+      action.disabled = true;
+      try {
+        if (await api.put('/api/health-questionnaires/mine', { data: S, share: true })) location.href = '/';
+      } catch (error) {
+        alert(error.message);
+      } finally { action.disabled = false; }
+    };
+  }
+}
 document.body.hidden = false;
-if (draftId) {
+if (draftId && !healthMode) {
   document.getElementById('assessment-back').onclick = () => { location.href = '/coaching.html'; };
   tab('hq');
 }

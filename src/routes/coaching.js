@@ -8,42 +8,8 @@ router.use((req, res, next) => {
   next();
 });
 
-router.use('/connection', (req, res, next) => {
-  if (req.dbUser.role === 'coach') {
-    return res.status(403).json({ error: 'Подключение тренера доступно подопечным' });
-  }
-  next();
-});
-
-router.get('/connection', async (req, res) => {
-  const { rows } = await pool.query(
-    `SELECT u.name, u.username, l.share_details FROM coach_links l JOIN users u ON u.id = l.coach_id
-     WHERE l.trainee_id = $1 AND u.role = 'coach'`,
-    [req.dbUser.id]
-  );
-  res.json({ coach: rows[0] || null });
-});
-
-router.put('/connection', async (req, res) => {
-  const username = req.body?.username;
-  if (typeof username !== 'string' || !username.trim() || username.length > 100) {
-    return res.status(400).json({ error: 'Укажите логин тренера' });
-  }
-  const result = await pool.query(
-    `INSERT INTO coach_links (trainee_id, coach_id, share_details)
-     SELECT $1, id, $3 FROM users WHERE username = $2 AND role = 'coach' AND id <> $1
-     ON CONFLICT (trainee_id) DO UPDATE
-       SET coach_id = EXCLUDED.coach_id, share_details = EXCLUDED.share_details
-     RETURNING coach_id`,
-    [req.dbUser.id, username.trim().toLowerCase(), req.body.share_details === true]
-  );
-  if (!result.rowCount) return res.status(404).json({ error: 'Тренер с таким логином не найден' });
-  res.json({ ok: true });
-});
-
-router.delete('/connection', async (req, res) => {
-  await pool.query('DELETE FROM coach_links WHERE trainee_id = $1', [req.dbUser.id]);
-  res.json({ ok: true });
+router.use('/connection', (req, res) => {
+  res.status(410).json({ error: 'Подключение тренера больше не используется' });
 });
 
 router.get('/trainees', requireCoach, async (req, res) => {

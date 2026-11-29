@@ -51,16 +51,22 @@
     });
     byId('client-list').replaceChildren(...nodes);
     if (!nodes.length) byId('client-list').append(element('p', query
-      ? 'Подопечные не найдены.' : 'Подопечные появятся, когда подключат вас или вы сохраните первую анкету.', 'coach-muted'));
+      ? 'Подопечные не найдены.' : 'Клиенты появятся после отправки или создания анкеты.', 'coach-muted'));
   }
 
   async function loadDirectory() {
-    const [registered, records] = await Promise.all([
-      api.get('/api/coaching/trainees'), api.get('/api/assessments')
+    const [registered, records, screenings] = await Promise.all([
+      api.get('/api/coaching/trainees'), api.get('/api/assessments'),
+      api.get('/api/health-questionnaires/received')
     ]);
-    if (!registered || !records) return;
+    if (!registered || !records || !screenings) return;
     trainees = registered;
-    const linked = new Map(trainees.map(trainee => [String(trainee.id), { ...trainee, records: [] }]));
+    const linked = new Map(trainees.map(trainee => [String(trainee.id), { ...trainee, connected: true, records: [] }]));
+    for (const screening of screenings) {
+      const id = String(screening.id);
+      if (!linked.has(id)) linked.set(id, { ...screening, records: [] });
+      linked.get(id).screening = screening;
+    }
     const manual = new Map();
     for (const record of records) {
       const trainee = linked.get(String(record.trainee_id));
@@ -89,7 +95,7 @@
     clientView.hidden = false;
     byId('client-name').textContent = client.name;
     byId('client-type').textContent = client.username ? '@' + client.username : 'Клиент без подключённого аккаунта';
-    const buttons = (client.id ? tabs : tabs.slice(0, 1)).map(([key, label]) => {
+    const buttons = (client.connected ? tabs : tabs.slice(0, 1)).map(([key, label]) => {
       const button = element('button', label, 'btn-primary');
       button.type = 'button';
       button.dataset.panel = key;
@@ -136,12 +142,21 @@
   }
 
   function renderAssessments(client) {
-    if (client.id) {
+    if (client.screening) {
+      const card = element('article', '', 'card');
+      const row = element('div', '', 'record-row');
+      const link = element('a', 'Анкета от ' + dateLabel(client.screening.date));
+      link.href = '/assessment.html?health=' + encodeURIComponent(client.screening.id);
+      row.append(link, element('span', 'Заполнил клиент', 'coach-muted'));
+      card.append(row);
+      content.append(card);
+    }
+    if (client.connected) {
       const create = element('a', '+ Новая анкета', 'btn-primary');
       create.href = draftUrl(client.id);
       content.append(create);
     }
-    if (!client.records.length) content.append(element('p', 'Анкет пока нет.', 'coach-muted'));
+    if (!client.records.length && !client.screening) content.append(element('p', 'Анкет пока нет.', 'coach-muted'));
     for (const record of client.records) {
       const card = element('article', '', 'card');
       const row = element('div', '', 'record-row');

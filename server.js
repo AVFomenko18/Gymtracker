@@ -11,6 +11,7 @@ const mealsRouter = require('./src/routes/meals');
 const programsRouter = require('./src/routes/programs');
 const assessmentsRouter = require('./src/routes/assessments');
 const habitsRouter = require('./src/routes/habits');
+const healthQuestionnairesRouter = require('./src/routes/health-questionnaires');
 const coachingRouter = require('./src/routes/coaching');
 const requireCoach = require('./src/middleware/coach');
 const prepareCoachSchema = require('./src/coach-schema');
@@ -35,6 +36,7 @@ app.use('/api/programs', authMiddleware, programsRouter);
 app.use('/api/assessments', authMiddleware, requireCoach, assessmentsRouter);
 app.use('/api/coaching', authMiddleware, coachingRouter);
 app.use('/api/habits', authMiddleware, habitsRouter);
+app.use('/api/health-questionnaires', authMiddleware, healthQuestionnairesRouter);
 
 app.use((err, req, res, next) => {
   console.error('Server error:', err.message, err.stack);
@@ -71,30 +73,6 @@ pool.query(`
   CREATE INDEX IF NOT EXISTS idx_program_exercises_program ON program_exercises(program_id);
 `).catch(e => console.error('Programs migration failed:', e.message));
 
-// Auto-create the daily habit tracker table
-pool.query(`
-  CREATE TABLE IF NOT EXISTS daily_habits (
-    id BIGSERIAL PRIMARY KEY,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    date DATE NOT NULL,
-    english BOOLEAN NOT NULL DEFAULT FALSE,
-    activity BOOLEAN NOT NULL DEFAULT FALSE,
-    nutrition BOOLEAN NOT NULL DEFAULT FALSE,
-    vibe_coding BOOLEAN NOT NULL DEFAULT FALSE,
-    english_missed BOOLEAN NOT NULL DEFAULT FALSE,
-    activity_missed BOOLEAN NOT NULL DEFAULT FALSE,
-    nutrition_missed BOOLEAN NOT NULL DEFAULT FALSE,
-    vibe_coding_missed BOOLEAN NOT NULL DEFAULT FALSE,
-    updated_at TIMESTAMPTZ DEFAULT NOW(),
-    UNIQUE (user_id, date)
-  );
-  ALTER TABLE daily_habits ADD COLUMN IF NOT EXISTS english_missed BOOLEAN NOT NULL DEFAULT FALSE;
-  ALTER TABLE daily_habits ADD COLUMN IF NOT EXISTS activity_missed BOOLEAN NOT NULL DEFAULT FALSE;
-  ALTER TABLE daily_habits ADD COLUMN IF NOT EXISTS nutrition_missed BOOLEAN NOT NULL DEFAULT FALSE;
-  ALTER TABLE daily_habits ADD COLUMN IF NOT EXISTS vibe_coding BOOLEAN NOT NULL DEFAULT FALSE;
-  ALTER TABLE daily_habits ADD COLUMN IF NOT EXISTS vibe_coding_missed BOOLEAN NOT NULL DEFAULT FALSE;
-  CREATE INDEX IF NOT EXISTS idx_daily_habits_user_date ON daily_habits(user_id, date);
-`).catch(e => console.error('Daily habits migration failed:', e.message));
 
 // Keep Neon warm — free tier auto-suspends after 5 min of inactivity
 setInterval(async () => {

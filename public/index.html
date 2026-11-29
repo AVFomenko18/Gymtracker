@@ -71,8 +71,8 @@
     .habits-table-wrap { overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; }
     .habits-table-wrap::-webkit-scrollbar { display:none; }
     .habits-table { border-collapse:separate; border-spacing:4px; width:100%; min-width:460px; table-layout:fixed; }
-    .habits-table th { font-size:10px; font-weight:600; opacity:.55; text-align:center; }
-    .habits-table th:first-child { width:112px; text-align:left; opacity:1; }
+    .habits-table thead th { font-size:10px; font-weight:600; opacity:.55; text-align:center; }
+    .habits-table thead th:first-child { width:112px; text-align:left; opacity:1; }
     .habit-date { display:block; font-size:12px; margin-top:2px; }
     .habit-today { color:var(--tg-theme-button-color, #2481cc); opacity:1 !important; }
     .habit-label { font-size:12px; line-height:1.2; text-align:left; font-weight:600; }
@@ -88,6 +88,34 @@
     .habit-cell { text-align:center; height:48px; }
     .habits-hint { font-size:11px; opacity:.5; margin-top:9px; text-align:center; }
     .habits-error { color:#c33; font-size:12px; text-align:center; padding-top:8px; }
+    .habits-title { display:flex; align-items:center; gap:7px; font-size:17px; }
+    .habit-edit {
+      width:44px; height:44px; border:0; border-radius:12px; background:var(--app-blue-soft);
+      color:var(--tg-theme-button-color); font-size:21px; cursor:pointer;
+    }
+    .habit-edit:disabled { opacity:.45; }
+    .habit-name-heading { color:var(--app-muted); font-size:12px; font-weight:700; }
+    .habit-label { padding:6px 4px; overflow-wrap:anywhere; }
+    .habit-label span { margin-right:4px; }
+    .habit-mark.done:disabled,.habit-mark.missed:disabled { color:#fff; opacity:.65; }
+    .habit-mark.done:disabled { background:#2fac66; }
+    .habit-mark.missed:disabled { background:#e05252; }
+    #habit-editor {
+      width:min(calc(100% - 24px), 508px); max-height:90vh; max-height:90dvh;
+      margin:auto; padding:16px; border:0; border-radius:21px;
+      background:var(--app-background); color:var(--tg-theme-text-color);
+    }
+    #habit-editor::backdrop { background:#17171c80; }
+    #habit-editor-msg:not(:empty) { margin-bottom:10px; color:#a92746; }
+    .habit-editor-card { margin-top:10px; }
+    .habit-editor-fields { display:grid; grid-template-columns:65px minmax(0,1fr); gap:8px; }
+    .habit-editor-fields input { display:block; width:100%; min-height:44px; padding:6px 8px; text-align:left; }
+    .habit-editor-fields label,.habit-editor-card legend { font-size:13px; font-weight:600; }
+    .habit-editor-card fieldset { border:0; min-width:0; margin:10px 0; }
+    .habit-days { display:flex; flex-wrap:wrap; gap:5px; }
+    .habit-days label { display:flex; align-items:center; gap:4px; min-height:44px; padding:5px; }
+    .habit-editor-actions { display:flex; gap:8px; }
+    .habit-editor-actions > * { flex:1; margin:0; justify-content:center; }
   </style>
 </head>
 <body class="home-screen">
@@ -124,9 +152,25 @@
       </button>
     </div>
 
+    <div id="health-prompt" class="card" hidden>
+      <a class="btn-primary" href="/assessment.html?self=1" style="display:block;text-align:center;text-decoration:none;margin:0">💙 Заполнить анкету здоровья</a>
+    </div>
     <div id="calendar"></div>
     <div id="habits"></div>
   </div>
+
+  <dialog id="habit-editor" aria-labelledby="habit-editor-title">
+    <form id="habit-editor-form">
+      <h2 id="habit-editor-title">Редактировать привычки</h2>
+      <div id="habit-editor-list"></div>
+      <p id="habit-editor-msg" role="alert"></p>
+      <button class="btn-primary" id="habit-add" type="button">+ Добавить привычку</button>
+      <div class="habit-editor-actions">
+        <button class="btn-outline" type="button" id="habit-cancel">Отмена</button>
+        <button class="btn-primary" type="submit" id="habit-save">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="/js/api.js"></script>
   <script src="/js/cache.js"></script>
@@ -142,6 +186,10 @@
     let calMonth = new Date().getMonth();
     let habitsWeekStart = startOfWeek(new Date());
     let habits = {};
+    let habitDefinitions = null;
+    let habitRequest = 0;
+    const escapeHabit = value => String(value).replace(/[&<>"']/g, character =>
+      ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[character]);
 
     function localToday() {
       const d = new Date();
@@ -170,22 +218,20 @@
       const dates = weekDates();
       const today = localToday();
       const range = `${dates[0].getDate()} ${MONTHS[dates[0].getMonth()].toLowerCase()} — ${dates[6].getDate()} ${MONTHS[dates[6].getMonth()].toLowerCase()}`;
-      const rows = [
-        ['english', '🇬🇧 Английский'],
-        ['activity', '🏃 Тренировка / 10 000 шагов'],
-        ['nutrition', '🥗 Правильное питание'],
-        ['vibe_coding', '💻 Вайб-кодинг']
-      ];
+      const rows = (habitDefinitions || []).filter(habit => !habit.archived);
 
       let html = `<div class="habits">
         <div class="habits-header">
-          <div><div class="habits-title">Мои привычки</div><div class="habits-range">${range}</div></div>
+          <div><div class="habits-title">Мои привычки
+            <button class="habit-edit" type="button" aria-label="Редактировать привычки"
+              onclick="openHabitEditor()" ${habitDefinitions ? '' : 'disabled'}>✎</button>
+          </div><div class="habits-range">${range}</div></div>
           <div class="habits-nav">
             <button aria-label="Предыдущая неделя" onclick="changeHabitsWeek(-1)">‹</button>
             <button aria-label="Следующая неделя" onclick="changeHabitsWeek(1)">›</button>
           </div>
         </div>
-        <div class="habits-table-wrap"><table class="habits-table"><thead><tr><th>Привычка</th>`;
+        <div class="habits-table-wrap"><table class="habits-table"><thead><tr><th scope="col"><span class="habit-name-heading">Названия привычек</span></th>`;
 
       for (const d of dates) {
         const key = dateKey(d);
@@ -193,32 +239,41 @@
       }
       html += '</tr></thead><tbody>';
 
-      for (const [habit, label] of rows) {
-        html += `<tr><td class="habit-label">${label}</td>`;
+      for (const { id: habit, name, emoji, days } of rows) {
+        const label = escapeHabit(name);
+        html += `<tr><th scope="row" class="habit-label"><span aria-hidden="true">${escapeHabit(emoji)}</span>${label}</th>`;
         for (const d of dates) {
           const key = dateKey(d);
-          const weekendEnglish = habit === 'english' && (d.getDay() === 0 || d.getDay() === 6);
+          const dayOff = !days.includes(d.getDay() || 7);
           const status = habits[key]?.[habit] || 'pending';
           const symbol = status === 'done' ? '✓' : status === 'missed' ? '×' : '•';
           html += `<td class="habit-cell"><button class="habit-mark ${status}" type="button"
             aria-label="${label}, ${key}: ${status === 'done' ? 'выполнено' : status === 'missed' ? 'не выполнено' : 'не отмечено'}"
-            ${weekendEnglish ? 'disabled' : ''} onclick="cycleHabit('${key}','${habit}',this)">${symbol}</button></td>`;
+            ${dayOff ? 'disabled' : ''} onclick="cycleHabit('${key}','${habit}',this)">${symbol}</button></td>`;
         }
         html += '</tr>';
       }
-      html += `</tbody></table></div><div class="habits-hint">Нажимайте: пусто → ✓ выполнено → × не выполнено</div>${error ? `<div class="habits-error">${error}</div>` : ''}</div>`;
+      html += `</tbody></table></div><div class="habits-hint">${rows.length
+        ? 'Нажимайте: пусто → ✓ выполнено → × не выполнено'
+        : habitDefinitions ? 'Добавьте привычку через ✎' : 'Загрузка привычек…'}</div>${error ? `<div class="habits-error">${error}</div>` : ''}</div>`;
       document.getElementById('habits').innerHTML = html;
     }
 
     async function loadHabits() {
+      const request = ++habitRequest;
       const dates = weekDates();
       try {
-        const rows = await api.get(`/api/habits?from=${dateKey(dates[0])}&to=${dateKey(dates[6])}`);
+        const [rows, definitions] = await Promise.all([
+          api.get(`/api/habits?from=${dateKey(dates[0])}&to=${dateKey(dates[6])}`),
+          habitDefinitions || api.get('/api/habits/config')
+        ]);
+        if (request !== habitRequest || !rows || !definitions) return;
+        habitDefinitions = definitions;
         habits = {};
         for (const row of rows) habits[row.date] = row;
         renderHabits();
       } catch (e) {
-        renderHabits('Не удалось загрузить отметки');
+        if (request === habitRequest) renderHabits('Не удалось загрузить привычки');
       }
     }
 
@@ -231,16 +286,83 @@
     async function cycleHabit(date, habit, button) {
       const current = habits[date]?.[habit] || 'pending';
       const next = current === 'pending' ? 'done' : current === 'done' ? 'missed' : 'pending';
-      habits[date] = { ...(habits[date] || {}), date, [habit]: next };
-      renderHabits();
+      button.disabled = true;
       try {
         const row = await api.put(`/api/habits/${date}`, { habit, status: next });
-        habits[date] = row;
+        if (!row || !weekDates().some(day => dateKey(day) === date)) return;
+        habits[date] = { ...habits[date], date, [habit]: row[habit] };
+        const scroll = document.querySelector('.habits-table-wrap').scrollLeft;
+        renderHabits();
+        document.querySelector('.habits-table-wrap').scrollLeft = scroll;
       } catch (e) {
-        habits[date] = { ...(habits[date] || {}), [habit]: current };
-        renderHabits('Не удалось сохранить отметку');
+        if (button.isConnected) renderHabits('Не удалось сохранить отметку');
+      } finally {
+        button.disabled = false;
       }
     }
+
+    const habitEditor = document.getElementById('habit-editor');
+    const editorList = document.getElementById('habit-editor-list');
+    const editorMessage = document.getElementById('habit-editor-msg');
+    const everyDay = [1, 2, 3, 4, 5, 6, 7];
+
+    function appendHabitEditor(habit) {
+      const card = document.createElement('section');
+      card.className = 'card habit-editor-card';
+      card.dataset.id = habit.id;
+      card.innerHTML = `<div class="habit-editor-fields">
+        <label>Эмодзи<input class="input-field" maxlength="24" data-emoji value="${escapeHabit(habit.emoji)}"></label>
+        <label>Название<input class="input-field" maxlength="80" required data-name value="${escapeHabit(habit.name)}"></label>
+        </div><fieldset><legend>Дни недели</legend><div class="habit-days">
+        ${DAYS.map((day, i) => `<label><input type="checkbox" class="habit-day-choice" value="${i+1}" ${habit.days.includes(i+1) ? 'checked' : ''}>${day}</label>`).join('')}
+        </div></fieldset><label><input type="checkbox" data-archive ${habit.archived ? 'checked' : ''}> Скрыть из таблицы</label>`;
+      editorList.append(card);
+      return card;
+    }
+
+    function openHabitEditor() {
+      if (!habitDefinitions) return;
+      editorList.replaceChildren();
+      editorMessage.textContent = '';
+      habitDefinitions.forEach(appendHabitEditor);
+      habitEditor.showModal();
+    }
+
+    document.getElementById('habit-cancel').onclick = () => habitEditor.close();
+    document.getElementById('habit-add').onclick = () => {
+      if (editorList.children.length >= 40) {
+        editorMessage.textContent = 'Можно создать до 40 привычек.';
+        return;
+      }
+      const card = appendHabitEditor({ id: crypto.randomUUID(), name: '', emoji: '', days: everyDay });
+      card.querySelector('[data-name]').focus();
+    };
+    document.getElementById('habit-editor-form').onsubmit = async event => {
+      event.preventDefault();
+      const definitions = [...editorList.children].map(card => ({
+        id: card.dataset.id,
+        name: card.querySelector('[data-name]').value.trim(),
+        emoji: card.querySelector('[data-emoji]').value.trim(),
+        days: [...card.querySelectorAll('.habit-day-choice:checked')].map(day => Number(day.value)),
+        archived: card.querySelector('[data-archive]').checked
+      }));
+      if (definitions.some(habit => !habit.name || !habit.days.length)) {
+        editorMessage.textContent = 'У каждой привычки должно быть название и хотя бы один день.';
+        return;
+      }
+      const save = document.getElementById('habit-save');
+      editorMessage.textContent = '';
+      save.disabled = true;
+      try {
+        const saved = await api.put('/api/habits/config', { habits: definitions });
+        if (!saved) return;
+        habitDefinitions = saved;
+        habitEditor.close();
+        await loadHabits();
+      } catch (error) {
+        editorMessage.textContent = error.message;
+      } finally { save.disabled = false; }
+    };
 
     function buildWorkoutDayMap() {
       const map = {};
@@ -332,6 +454,13 @@
     renderHabits();
     loadWorkouts();
     loadHabits();
+    if (localStorage.getItem('gymToken')) {
+      const updateHealthPrompt = () => api.get('/api/health-questionnaires/status').then(state => {
+        document.getElementById('health-prompt').hidden = !state?.eligible || state.submitted;
+      }).catch(() => {});
+      updateHealthPrompt();
+      window.addEventListener('pageshow', event => { if (event.persisted) updateHealthPrompt(); });
+    }
   </script>
 </body>
 </html>
