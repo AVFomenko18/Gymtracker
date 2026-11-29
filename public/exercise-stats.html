@@ -19,12 +19,21 @@
       color: var(--tg-theme-hint-color, #999);
     }
     .period-tab.active {
-      background: var(--tg-theme-button-color, #2481cc);
-      color: var(--tg-theme-button-text-color, #fff);
+      background: var(--app-blue-soft);
+      color: var(--tg-theme-button-color);
     }
 
-    .chart-title { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
-    .chart-max { font-size: 13px; color: var(--tg-theme-hint-color, #999); margin-left: 8px; font-weight: 400; }
+    .chart-card { --chart-color: var(--tg-theme-button-color); }
+    .chart-card.tonnage { --chart-color: var(--app-orange); }
+    .chart-card.weight { --chart-color: var(--app-purple); }
+    .chart-title { font-size: 16px; font-weight: 700; color: var(--chart-color); }
+    .chart-max { font-size: 30px; font-weight: 750; letter-spacing: -.03em; margin-top: 3px; }
+    .chart-caption { font-size: 12px; color: var(--app-muted); }
+    .chart-svg line { stroke: var(--app-line); stroke-dasharray: none; }
+    .chart-svg text { fill: var(--app-muted); font-size: 10px; }
+    .chart-svg path[fill="none"] { stroke: var(--chart-color); }
+    .chart-svg path:not([fill="none"]), .chart-svg rect { fill: var(--chart-color); opacity: .08; }
+    .chart-svg circle[pointer-events="none"] { fill: var(--chart-color); }
     .chart-svg { width: 100%; display: block; margin: 8px 0 4px; }
     .chart-labels {
       display: flex; justify-content: space-between;
@@ -167,15 +176,17 @@
         + dots;
     }
 
-    function chartCard(title, values, sessions, unit) {
+    function chartCard(title, values, sessions, unit, series) {
       if (values.length < 1) return '';
       const maxVal = Math.max(...values);
       const dates = sessions.map(s => formatDate(s.date));
       const svg = buildSVG(values, dates, 320, 120, unit);
       const labelLeft = formatDate(sessions[0].date);
       const labelRight = sessions.length > 1 ? formatDate(sessions[sessions.length-1].date) : '';
-      return `<div class="card">
-        <div class="chart-title">${title}<span class="chart-max">max ${maxVal}${unit}</span></div>
+      return `<div class="card chart-card ${series}">
+        <div class="chart-title">${title}</div>
+        <div class="chart-max">${maxVal}${unit}</div>
+        <div class="chart-caption">Максимум за период</div>
         <svg class="chart-svg" viewBox="0 0 320 120" xmlns="http://www.w3.org/2000/svg">${svg}</svg>
         <div class="chart-labels"><span>${labelLeft}</span>${labelRight ? `<span>${labelRight}</span>` : ''}</div>
       </div>`;
@@ -217,9 +228,9 @@
       </div>`;
 
       // Charts
-      html += chartCard('Тоннаж  ', stats.map(s => s.tonnage), stats, ' кг');
-      html += chartCard('Макс. вес  ', stats.map(s => s.maxWeight), stats, ' кг');
-      html += chartCard('Повторы на макс. весе  ', stats.map(s => s.repsAtMaxWeight), stats, '');
+      html += chartCard('Тоннаж', stats.map(s => s.tonnage), stats, ' кг', 'tonnage');
+      html += chartCard('Макс. вес', stats.map(s => s.maxWeight), stats, ' кг', 'weight');
+      html += chartCard('Повторы на макс. весе', stats.map(s => s.repsAtMaxWeight), stats, '', 'reps');
 
       // History table (last 8 sessions)
       const recent = stats.slice(-8);

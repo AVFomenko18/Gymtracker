@@ -59,6 +59,13 @@
     .date-nav-btn { background:none; border:none; font-size:20px; color:var(--tg-theme-button-color,#2481cc); cursor:pointer; padding:0 8px; }
     .date-nav-label { font-size:14px; font-weight:600; }
     .section-title { font-size:15px; font-weight:700; margin:14px 0 8px; }
+    .summary-card, .form-card, .meal-item { border-radius: 21px; }
+    .name-input, .macro-input { background: var(--app-field); border-color: var(--app-line); }
+    .progress-bar { height: 7px; border-radius: 7px; background: var(--app-line); }
+    .progress-bar:nth-child(3) { --macro-color: var(--app-orange); }
+    .progress-bar:nth-child(7) { --macro-color: var(--app-purple); }
+    .progress-bar:nth-child(9) { --macro-color: var(--app-rose); }
+    .progress-fill:not(.over) { background: var(--macro-color, var(--tg-theme-button-color)); }
   </style>
 </head>
 <body>
