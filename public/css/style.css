@@ -3,6 +3,7 @@
 :root {
   color-scheme: light;
   --app-background: #f1f0f6;
+  --app-width: 540px;
   --app-wash: #f0c4da;
   --app-field: #f5f4f9;
   --app-line: #e9e8ee;
@@ -23,6 +24,8 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   background: var(--app-background);
   color: var(--tg-theme-text-color, #000000);
+  max-width: var(--app-width);
+  margin-inline: auto;
   min-height: 100vh;
   padding-bottom: 24px;
 }
@@ -77,8 +80,11 @@ body {
 
 /* Page */
 .page { padding: 16px; }
-.home-canvas { background-color: var(--app-wash); }
-.home-screen { background: linear-gradient(var(--app-wash), var(--app-background) 130px); }
+.home-canvas {
+  background-color: var(--app-wash);
+  background-image: linear-gradient(var(--app-wash), var(--app-background) 130px);
+}
+.home-screen { background: transparent; }
 .home-screen .page { padding-top: 28px; }
 
 /* Card */

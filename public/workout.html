@@ -70,6 +70,7 @@
     /* Sticky superset action bar */
     .superset-bar {
       position: fixed; bottom: 0; left: 0; right: 0;
+      max-width: var(--app-width); margin-inline: auto;
       background: var(--tg-theme-bg-color, #fff);
       border-top: 1px solid var(--tg-theme-secondary-bg-color, #e0e0e0);
       padding: 12px 16px 24px;
@@ -116,13 +117,13 @@
     /* Program modals */
     .prog-overlay {
       position: fixed; inset: 0; background: rgba(0,0,0,0.5);
-      display: flex; align-items: flex-end; z-index: 100;
+      display: flex; align-items: flex-end; justify-content: center; z-index: 100;
     }
     .prog-sheet {
       background: var(--tg-theme-bg-color, #fff);
       border-radius: 16px 16px 0 0;
       padding: 20px 16px 32px;
-      width: 100%; max-height: 72vh; overflow-y: auto; box-sizing: border-box;
+      width: 100%; max-width: var(--app-width); max-height: 72vh; overflow-y: auto; box-sizing: border-box;
     }
     .prog-sheet-title { font-size: 17px; font-weight: 700; margin-bottom: 14px; }
     .prog-input {
