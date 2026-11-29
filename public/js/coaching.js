@@ -1,0 +1,239 @@
+(() => {
+  const byId = id => document.getElementById(id);
+  const directory = byId('directory');
+  const clientView = byId('client-view');
+  const content = byId('client-content');
+  const search = byId('client-search');
+  const status = byId('page-status');
+  const tabs = [
+    ['assessments', 'Анкеты здоровья'], ['workouts', 'Тренировки'],
+    ['measurements', 'Замеры'], ['meals', 'Питание']
+  ];
+  const measurements = {
+    weight_kg: 'Вес', body_fat_pct: 'Жир', chest_cm: 'Грудь', waist_cm: 'Талия',
+    abdomen_sides_cm: 'Живот и бока', hips_cm: 'Бёдра', biceps_cm: 'Бицепс', thigh_cm: 'Бедро'
+  };
+  let trainees = [];
+  let clients = [];
+  let selected = null;
+  let activeTab = 'assessments';
+  let requestVersion = 0;
+
+  function element(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+
+  function dateLabel(date) {
+    return new Date(date + 'T12:00:00').toLocaleDateString('ru-RU', { dateStyle: 'long' });
+  }
+
+  function draftUrl(traineeId) {
+    const params = new URLSearchParams({ draft: crypto.randomUUID() });
+    if (traineeId) params.set('trainee', traineeId);
+    return '/assessment.html?' + params;
+  }
+
+  function renderDirectory() {
+    const query = search.value.trim().toLocaleLowerCase('ru');
+    const matches = clients.filter(client =>
+      (client.name + ' ' + (client.username || '')).toLocaleLowerCase('ru').includes(query));
+    const nodes = matches.map(client => {
+      const button = element('button', '', 'client-button');
+      button.type = 'button';
+      const name = element('span', client.name);
+      name.append(element('small', client.username ? '@' + client.username : 'Клиент без подключённого аккаунта'));
+      button.append(name, element('span', '›'));
+      button.onclick = () => openClient(client);
+      return button;
+    });
+    byId('client-list').replaceChildren(...nodes);
+    if (!nodes.length) byId('client-list').append(element('p', query
+      ? 'Подопечные не найдены.' : 'Подопечные появятся, когда подключат вас или вы сохраните первую анкету.', 'coach-muted'));
+  }
+
+  async function loadDirectory() {
+    const [registered, records] = await Promise.all([
+      api.get('/api/coaching/trainees'), api.get('/api/assessments')
+    ]);
+    if (!registered || !records) return;
+    trainees = registered;
+    const linked = new Map(trainees.map(trainee => [String(trainee.id), { ...trainee, records: [] }]));
+    const manual = new Map();
+    for (const record of records) {
+      const trainee = linked.get(String(record.trainee_id));
+      if (trainee) {
+        trainee.records.push(record);
+        continue;
+      }
+      if (!manual.has(record.client_name)) manual.set(record.client_name, { name: record.client_name, records: [] });
+      manual.get(record.client_name).records.push(record);
+    }
+    clients = [...linked.values(), ...manual.values()].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    renderDirectory();
+  }
+
+  function closeClient() {
+    requestVersion++;
+    selected = null;
+    clientView.hidden = true;
+    directory.hidden = false;
+    window.scrollTo(0, 0);
+  }
+
+  function openClient(client) {
+    selected = client;
+    directory.hidden = true;
+    clientView.hidden = false;
+    byId('client-name').textContent = client.name;
+    byId('client-type').textContent = client.username ? '@' + client.username : 'Клиент без подключённого аккаунта';
+    const buttons = (client.id ? tabs : tabs.slice(0, 1)).map(([key, label]) => {
+      const button = element('button', label, 'btn-primary');
+      button.type = 'button';
+      button.dataset.panel = key;
+      button.onclick = () => openPanel(key);
+      return button;
+    });
+    byId('client-tabs').replaceChildren(...buttons);
+    openPanel('assessments');
+    window.scrollTo(0, 0);
+  }
+
+  function assessmentLinkForm(record) {
+    const form = element('form', '', 'link-form');
+    const label = element('label', 'Аккаунт подопечного', 'coach-muted');
+    const select = element('select');
+    select.add(new Option('Без привязки', ''));
+    for (const trainee of trainees) select.add(new Option(trainee.name + ' · @' + trainee.username, trainee.id));
+    select.value = trainees.some(t => String(t.id) === String(record.trainee_id)) ? String(record.trainee_id) : '';
+    label.append(select);
+    const save = element('button', 'Сохранить привязку', 'btn-outline');
+    form.append(label, save);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const origin = selected;
+      const targetId = select.value;
+      save.disabled = true;
+      select.disabled = true;
+      try {
+        await api.put('/api/assessments/' + encodeURIComponent(record.id) + '/trainee', { trainee_id: targetId || null });
+        await loadDirectory();
+        if (selected !== origin || activeTab !== 'assessments') return;
+        const next = clients.find(client => targetId
+          ? String(client.id) === targetId : !client.id && client.name === record.client_name);
+        if (next) openClient(next);
+        else closeClient();
+      } catch (error) {
+        form.append(element('p', error.message, 'coach-muted'));
+      } finally {
+        save.disabled = false;
+        select.disabled = false;
+      }
+    };
+    return form;
+  }
+
+  function renderAssessments(client) {
+    if (client.id) {
+      const create = element('a', '+ Новая анкета', 'btn-primary');
+      create.href = draftUrl(client.id);
+      content.append(create);
+    }
+    if (!client.records.length) content.append(element('p', 'Анкет пока нет.', 'coach-muted'));
+    for (const record of client.records) {
+      const card = element('article', '', 'card');
+      const row = element('div', '', 'record-row');
+      const link = element('a', 'Анкета от ' + dateLabel(record.test_date));
+      link.href = '/assessment.html?open=' + encodeURIComponent(record.id);
+      row.append(link);
+      if (record.total_score !== null) row.append(element('strong', record.total_score + ' балл.'));
+      card.append(row);
+      if (trainees.length) {
+        const details = element('details');
+        details.append(element('summary', 'Привязка к аккаунту', 'coach-muted'), assessmentLinkForm(record));
+        card.append(details);
+      }
+      content.append(card);
+    }
+  }
+
+  function addRow(card, label, value) {
+    const row = element('div', '', 'record-row');
+    row.append(element('span', label), element('strong', value));
+    card.append(row);
+  }
+
+  function renderRecords(key, rows) {
+    const empty = { workouts: 'Тренировок пока нет.', measurements: 'Замеров пока нет.', meals: 'Записей о питании пока нет.' };
+    if (!rows.length) content.append(element('p', empty[key], 'coach-muted'));
+    const limits = { workouts: 90, measurements: 100, meals: 200 };
+    if (rows.length === limits[key]) content.append(element('p', 'Показаны последние записи: ' + rows.length, 'coach-muted'));
+    let mealDate;
+    let card;
+    for (const entry of rows) {
+      const day = key === 'meals' ? new Date(entry.eaten_at).toLocaleDateString('ru-RU', { dateStyle: 'long' }) : dateLabel(entry.date);
+      if (key !== 'meals' || day !== mealDate) {
+        mealDate = day;
+        card = element('article', '', 'card');
+        card.append(element('h3', day));
+        content.append(card);
+      }
+      if (key === 'workouts') {
+        if (!entry.sets.length) card.append(element('p', 'Нет записанных подходов', 'coach-muted'));
+        for (const set of entry.sets) addRow(card, set.name, Number(set.weight) + ' кг × ' + set.reps);
+      }
+      if (key === 'measurements') {
+        for (const [field, label] of Object.entries(measurements)) {
+          if (entry[field] === null || entry[field] === undefined) continue;
+          const unit = field === 'weight_kg' ? 'кг' : field === 'body_fat_pct' ? '%' : 'см';
+          addRow(card, label, Number(entry[field]).toLocaleString('ru-RU') + ' ' + unit);
+        }
+      }
+      if (key === 'meals') {
+        addRow(card, entry.name, Number(entry.calories) + ' ккал');
+        card.append(element('p', `Б ${Number(entry.protein)} г · Ж ${Number(entry.fat)} г · У ${Number(entry.carbs)} г`, 'coach-muted'));
+      }
+    }
+  }
+
+  async function openPanel(key) {
+    const version = ++requestVersion;
+    const client = selected;
+    activeTab = key;
+    for (const button of byId('client-tabs').children) {
+      button.setAttribute('aria-pressed', String(button.dataset.panel === key));
+    }
+    content.replaceChildren();
+    if (key === 'assessments') return renderAssessments(client);
+    if (key !== 'workouts' && !client.share_details) {
+      content.append(element('p', 'Подопечный может открыть доступ к замерам и питанию в своём профиле.', 'coach-muted'));
+      return;
+    }
+    content.append(element('p', 'Загрузка…', 'coach-muted'));
+    try {
+      const endpoint = '/api/coaching/trainees/' + encodeURIComponent(client.id);
+      const data = await api.get(endpoint + (key === 'workouts' ? '/workouts' : '/details'));
+      if (version !== requestVersion || !data) return;
+      content.replaceChildren();
+      renderRecords(key, key === 'workouts' ? data : data[key]);
+    } catch (error) {
+      if (version === requestVersion) content.replaceChildren(element('p', error.message, 'coach-muted'));
+    }
+  }
+
+  byId('coach-back').onclick = () => {
+    if (selected) closeClient();
+    else location.href = '/profile.html';
+  };
+  byId('new-client').onclick = event => {
+    event.preventDefault();
+    location.href = draftUrl();
+  };
+  search.oninput = renderDirectory;
+  loadDirectory().then(() => {
+    status.hidden = true;
+    directory.hidden = false;
+  }).catch(error => { status.textContent = error.message; });
+})();

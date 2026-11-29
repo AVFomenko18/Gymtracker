@@ -86,7 +86,7 @@
     <!-- Assessment tool -->
     <div class="card" id="coach-tools" hidden>
       <button class="btn-save" onclick="location.href='/assessment.html'">🧪 Функциональная оценка клиента</button>
-      <a class="btn-primary coach-link" href="/coaching.html">🏋️ Тренировки подопечных</a>
+      <a class="btn-primary coach-link" href="/coaching.html">🏋️ Мои подопечные</a>
     </div>
 
     <div class="card" id="coach-connection" hidden>
@@ -96,7 +96,8 @@
         <label class="field-label" for="coach-username">Логин тренера</label>
         <input class="field-input" id="coach-username" type="text" required maxlength="100" autocapitalize="none">
         <p class="coach-help">Подключённый тренер сможет просматривать историю ваших тренировок.</p>
-        <button type="submit" class="btn-primary">Подключить тренера</button>
+        <label class="coach-help" style="display:block"><input type="checkbox" id="coach-share-details"> Показывать тренеру мои замеры и дневник питания</label>
+        <button type="submit" class="btn-primary" id="save-coach">Подключить тренера</button>
       </form>
       <button type="button" class="btn-logout" id="disconnect-coach" hidden>Отключить тренера</button>
       <p class="coach-help" id="coach-message" role="status"></p>
@@ -126,17 +127,19 @@
       document.getElementById('coach-connection-status').textContent = coach
         ? `${coach.name} · ${coach.username}` : 'Тренер не подключён';
       document.getElementById('disconnect-coach').hidden = !coach;
+      document.getElementById('coach-username').value = coach?.username || '';
+      document.getElementById('coach-share-details').checked = Boolean(coach?.share_details);
+      document.getElementById('save-coach').textContent = coach ? 'Сохранить доступ' : 'Подключить тренера';
     }
 
     async function changeCoach(change) {
       const message = document.getElementById('coach-message');
-      const controls = document.querySelectorAll('#coach-connection button, #coach-username');
+      const controls = document.querySelectorAll('#coach-connection button, #coach-connection input');
       controls.forEach(control => control.disabled = true);
       message.textContent = '';
       try {
         await change();
         await renderCoachConnection();
-        document.getElementById('coach-username').value = '';
       } catch (error) {
         message.textContent = error.message;
       } finally {
@@ -155,7 +158,8 @@
     document.getElementById('coach-connection-form').onsubmit = event => {
       event.preventDefault();
       const username = document.getElementById('coach-username').value;
-      changeCoach(() => api.put('/api/coaching/connection', { username }));
+      const share_details = document.getElementById('coach-share-details').checked;
+      changeCoach(() => api.put('/api/coaching/connection', { username, share_details }));
     };
     document.getElementById('disconnect-coach').onclick = () => {
       changeCoach(() => api.delete('/api/coaching/connection'));

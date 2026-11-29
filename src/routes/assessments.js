@@ -6,7 +6,7 @@ const router = express.Router();
 router.get('/', async (req, res) => {
   const result = await pool.query(
     `SELECT id, client_name, TO_CHAR(test_date, 'YYYY-MM-DD') AS test_date,
-            total_score, updated_at
+            total_score, updated_at, trainee_id
      FROM assessments
      WHERE user_id = $1
      ORDER BY client_name, test_date DESC`,
@@ -29,17 +29,43 @@ router.get('/:id', async (req, res) => {
 
 // Create
 router.post('/', async (req, res) => {
-  const { client_name, test_date, total_score, data } = req.body;
+  const { client_name, test_date, total_score, data, trainee_id = null } = req.body;
   if (!client_name || !data) {
     return res.status(400).json({ error: 'client_name, data required' });
   }
+  if (trainee_id !== null && !/^[1-9]\d{0,17}$/.test(String(trainee_id))) {
+    return res.status(400).json({ error: 'Некорректный подопечный' });
+  }
   const result = await pool.query(
-    `INSERT INTO assessments (user_id, client_name, test_date, total_score, data)
-     VALUES ($1, $2, COALESCE($3, CURRENT_DATE), $4, $5)
+    `INSERT INTO assessments (user_id, client_name, test_date, total_score, data, trainee_id)
+     SELECT $1, $2, COALESCE($3, CURRENT_DATE), $4, $5, $6
+     WHERE $6::bigint IS NULL OR EXISTS (
+       SELECT 1 FROM coach_links WHERE coach_id = $1 AND trainee_id = $6
+     )
      RETURNING id`,
-    [req.dbUser.id, client_name, test_date || null, total_score || null, data]
+    [req.dbUser.id, client_name, test_date || null, total_score ?? null, data, trainee_id]
   );
+  if (!result.rows.length) return res.status(403).json({ error: 'Подопечный больше не подключён' });
   res.json({ id: result.rows[0].id });
+});
+
+router.put('/:id/trainee', async (req, res) => {
+  const { trainee_id } = req.body;
+  const validId = value => /^[1-9]\d{0,17}$/.test(String(value));
+  if (!validId(req.params.id) || (trainee_id !== null && !validId(trainee_id))) {
+    return res.status(400).json({ error: 'Некорректная анкета или подопечный' });
+  }
+  const result = await pool.query(
+    `UPDATE assessments SET trainee_id = $3
+     WHERE id = $1 AND user_id = $2
+       AND ($3::bigint IS NULL OR EXISTS (
+         SELECT 1 FROM coach_links WHERE trainee_id = $3 AND coach_id = $2
+       ))
+     RETURNING id`,
+    [req.params.id, req.dbUser.id, trainee_id]
+  );
+  if (!result.rows.length) return res.status(404).json({ error: 'Анкета или подопечный недоступны' });
+  res.json({ ok: true });
 });
 
 // Update

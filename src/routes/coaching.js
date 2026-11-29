@@ -10,7 +10,7 @@ router.use((req, res, next) => {
 
 router.get('/connection', async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT u.name, u.username FROM coach_links l JOIN users u ON u.id = l.coach_id
+    `SELECT u.name, u.username, l.share_details FROM coach_links l JOIN users u ON u.id = l.coach_id
      WHERE l.trainee_id = $1 AND u.role = 'coach'`,
     [req.dbUser.id]
   );
@@ -23,11 +23,12 @@ router.put('/connection', async (req, res) => {
     return res.status(400).json({ error: 'Укажите логин тренера' });
   }
   const result = await pool.query(
-    `INSERT INTO coach_links (trainee_id, coach_id)
-     SELECT $1, id FROM users WHERE username = $2 AND role = 'coach' AND id <> $1
-     ON CONFLICT (trainee_id) DO UPDATE SET coach_id = EXCLUDED.coach_id
+    `INSERT INTO coach_links (trainee_id, coach_id, share_details)
+     SELECT $1, id, $3 FROM users WHERE username = $2 AND role = 'coach' AND id <> $1
+     ON CONFLICT (trainee_id) DO UPDATE
+       SET coach_id = EXCLUDED.coach_id, share_details = EXCLUDED.share_details
      RETURNING coach_id`,
-    [req.dbUser.id, username.trim().toLowerCase()]
+    [req.dbUser.id, username.trim().toLowerCase(), req.body.share_details === true]
   );
   if (!result.rowCount) return res.status(404).json({ error: 'Тренер с таким логином не найден' });
   res.json({ ok: true });
@@ -40,11 +41,33 @@ router.delete('/connection', async (req, res) => {
 
 router.get('/trainees', requireCoach, async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT u.id, u.name, u.username FROM coach_links l JOIN users u ON u.id = l.trainee_id
+    `SELECT u.id, u.name, u.username, l.share_details FROM coach_links l JOIN users u ON u.id = l.trainee_id
      WHERE l.coach_id = $1 ORDER BY u.name, u.id`,
     [req.dbUser.id]
   );
   res.json(rows);
+});
+
+router.get('/trainees/:id/details', requireCoach, async (req, res) => {
+  const traineeId = req.params.id;
+  if (!/^[1-9]\d{0,17}$/.test(traineeId)) return res.status(404).json({ error: 'Подопечный не найден' });
+  const { rows } = await pool.query(
+    `SELECT
+       (SELECT COALESCE(json_agg(m), '[]') FROM (
+          SELECT TO_CHAR(date, 'YYYY-MM-DD') AS date, weight_kg, chest_cm, waist_cm,
+                 abdomen_sides_cm, hips_cm, biceps_cm, thigh_cm, body_fat_pct
+          FROM body_measurements WHERE user_id = l.trainee_id
+          ORDER BY date DESC, id DESC LIMIT 100
+       ) m) AS measurements,
+       (SELECT COALESCE(json_agg(m), '[]') FROM (
+          SELECT name, eaten_at, calories, protein, fat, carbs
+          FROM meals WHERE user_id = l.trainee_id ORDER BY eaten_at DESC, id DESC LIMIT 200
+       ) m) AS meals
+     FROM coach_links l WHERE l.coach_id = $1 AND l.trainee_id = $2 AND l.share_details`,
+    [req.dbUser.id, traineeId]
+  );
+  if (!rows.length) return res.status(403).json({ error: 'Подопечный ещё не открыл доступ к замерам и питанию' });
+  res.json(rows[0]);
 });
 
 router.get('/trainees/:id/workouts', requireCoach, async (req, res) => {

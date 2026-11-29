@@ -3,83 +3,54 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Тренировки подопечных</title>
+  <title>Мои подопечные</title>
   <link rel="stylesheet" href="/css/style.css">
   <style>
-    .coach-status { color: var(--app-muted); margin: 12px 0; }
-    .session-title { font-size: 16px; margin-bottom: 8px; }
-    .session-set { justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
-    .session-set strong { white-space: nowrap; }
+    .coach-page { max-width: 640px; margin: auto; }
+    .coach-muted { color: var(--app-muted); font-size: 14px; margin: 6px 0; }
+    .client-picker, .panel-tabs { display: grid; gap: 8px; }
+    .client-picker { margin-top: 12px; }
+    .client-button { text-align: left; border: 0; background: white; color: inherit; padding: 14px 16px; border-radius: 17px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .client-button span, .record-row a { min-width: 0; overflow-wrap: anywhere; }
+    .client-button small { display: block; color: var(--app-muted); margin-top: 3px; }
+    .panel-tabs { grid-template-columns: repeat(2,minmax(0,1fr)); margin: 12px 0; }
+    .panel-tabs button { margin: 0; padding: 8px; background: white; }
+    .panel-tabs button[aria-pressed=true] { background: var(--app-blue-soft); }
+    .coach-page h2 { font-size: 19px; overflow-wrap: anywhere; }
+    .coach-page h3 { font-size: 16px; }
+    .coach-page a.btn-primary { text-align: center; text-decoration: none; }
+    .record-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 9px 0; }
+    .record-row strong { flex-shrink: 0; }
+    .record-row + .record-row { border-top: 1px solid var(--app-line); }
+    .record-row a { color: var(--tg-theme-button-color); }
+    .link-form { display: grid; gap: 6px; margin-top: 8px; }
+    .link-form select { margin: 0; min-width: 0; }
+    #client-search { display: block; width: 100%; border-radius: 12px; padding: 10px; text-align: left; }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
   <header class="header">
-    <button class="btn-back" type="button" aria-label="Назад в профиль" onclick="location.href='/profile.html'">←</button>
-    🏋️ Тренировки подопечных
+    <button id="coach-back" class="btn-back" type="button" aria-label="Назад">←</button>
+    🏋️ Мои подопечные
   </header>
-  <main class="page">
-    <label for="trainee" id="trainee-label" hidden>Подопечный</label>
-    <select id="trainee" hidden></select>
-    <p id="coach-status" class="coach-status" role="status">Загрузка…</p>
-    <div id="sessions"></div>
+  <main class="page coach-page">
+    <p id="page-status" role="status">Загрузка…</p>
+    <section id="directory" hidden>
+      <a id="new-client" class="btn-primary" href="/assessment.html">+ Создать подопечного через анкету</a>
+      <input class="input-field" id="client-search" type="search" placeholder="Имя или логин" aria-label="Поиск подопечных">
+      <div class="client-picker" id="client-list"></div>
+    </section>
+    <section id="client-view" hidden aria-label="Карточка подопечного">
+      <div class="card">
+        <h2 id="client-name"></h2>
+        <p class="coach-muted" id="client-type"></p>
+      </div>
+      <nav class="panel-tabs" aria-label="Данные подопечного" id="client-tabs"></nav>
+      <div id="client-content" aria-live="polite"></div>
+    </section>
   </main>
   <script src="/js/api.js"></script>
-  <script>
-    const selector = document.getElementById('trainee');
-    const status = document.getElementById('coach-status');
-    const list = document.getElementById('sessions');
-    let loadVersion = 0;
-
-    async function loadWorkouts() {
-      const version = ++loadVersion;
-      list.replaceChildren();
-      status.textContent = 'Загрузка тренировок…';
-      try {
-        const workouts = await api.get(`/api/coaching/trainees/${encodeURIComponent(selector.value)}/workouts`);
-        if (version !== loadVersion || !workouts) return;
-        status.textContent = workouts.length ? 'Последние тренировки' : 'Записанных тренировок пока нет.';
-        for (const workout of workouts) {
-          const card = document.createElement('article');
-          card.className = 'card';
-          const title = document.createElement('h2');
-          title.className = 'session-title';
-          title.textContent = new Date(workout.date + 'T12:00:00').toLocaleDateString('ru-RU', { dateStyle: 'long' });
-          card.append(title);
-          if (!workout.sets.length) card.append('Нет записанных подходов');
-          for (const set of workout.sets) {
-            const row = document.createElement('div');
-            row.className = 'set-row session-set';
-            const name = document.createElement('span');
-            name.textContent = set.name;
-            const values = document.createElement('strong');
-            values.textContent = `${Number(set.weight)} кг × ${set.reps}`;
-            row.append(name, values);
-            card.append(row);
-          }
-          list.append(card);
-        }
-      } catch (error) {
-        if (version === loadVersion) status.textContent = error.message;
-      }
-    }
-
-    async function start() {
-      const trainees = await api.get('/api/coaching/trainees');
-      if (!trainees) return;
-      if (!trainees.length) {
-        status.textContent = 'Пока никто не подключил вас как тренера.';
-        return;
-      }
-      for (const trainee of trainees) {
-        selector.add(new Option(`${trainee.name} · ${trainee.username}`, trainee.id));
-      }
-      document.getElementById('trainee-label').hidden = false;
-      selector.hidden = false;
-      selector.onchange = loadWorkouts;
-      await loadWorkouts();
-    }
-
-    start().catch(error => { status.textContent = error.message; });
-  </script>
+  <script src="/js/coaching.js"></script>
 </body>
 </html>

@@ -71,21 +71,6 @@ pool.query(`
   CREATE INDEX IF NOT EXISTS idx_program_exercises_program ON program_exercises(program_id);
 `).catch(e => console.error('Programs migration failed:', e.message));
 
-// Auto-create assessments table (idempotent, safe to run on every startup)
-pool.query(`
-  CREATE TABLE IF NOT EXISTS assessments (
-    id BIGSERIAL PRIMARY KEY,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    client_name TEXT NOT NULL,
-    test_date DATE NOT NULL DEFAULT CURRENT_DATE,
-    total_score INTEGER,
-    data JSONB NOT NULL,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW()
-  );
-  CREATE INDEX IF NOT EXISTS idx_assessments_user ON assessments(user_id);
-`).catch(e => console.error('Assessments migration failed:', e.message));
-
 // Auto-create the daily habit tracker table
 pool.query(`
   CREATE TABLE IF NOT EXISTS daily_habits (
@@ -110,12 +95,6 @@ pool.query(`
   ALTER TABLE daily_habits ADD COLUMN IF NOT EXISTS vibe_coding_missed BOOLEAN NOT NULL DEFAULT FALSE;
   CREATE INDEX IF NOT EXISTS idx_daily_habits_user_date ON daily_habits(user_id, date);
 `).catch(e => console.error('Daily habits migration failed:', e.message));
-
-// Add newer body measurement fields to existing databases
-pool.query(`
-  ALTER TABLE body_measurements
-  ADD COLUMN IF NOT EXISTS abdomen_sides_cm NUMERIC(5,2);
-`).catch(e => console.error('Body measurements migration failed:', e.message));
 
 // Keep Neon warm — free tier auto-suspends after 5 min of inactivity
 setInterval(async () => {

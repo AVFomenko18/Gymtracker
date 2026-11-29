@@ -129,7 +129,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
 <header>
   <div class="hd-row">
-    <button class="hd-back" onclick="location.href='/profile.html'">←</button>
+    <button class="hd-back" id="assessment-back" aria-label="Назад" onclick="location.href='/profile.html'">←</button>
     <span class="hd-title">InstructorPRO</span>
   </div>
   <div class="tabs">
@@ -272,8 +272,26 @@ if (profile.role !== 'coach') {
   location.replace('/profile.html');
   return;
 }
-const draftKey = 'ipro:' + profile.id;
-const recordKey = 'ipro_current_id:' + profile.id;
+const locationParams = new URLSearchParams(location.search);
+const requestedRecord = locationParams.get('open');
+const traineeId = locationParams.get('trainee');
+const draftId = requestedRecord ? 'record-' + requestedRecord : locationParams.get('draft');
+const storageSuffix = profile.id + (draftId ? ':' + draftId : '');
+const draftKey = 'ipro:' + storageSuffix;
+const recordKey = 'ipro_current_id:' + storageSuffix;
+if (requestedRecord) {
+  try {
+    const record = await api.get('/api/assessments/' + encodeURIComponent(requestedRecord));
+    if (!record) return;
+    localStorage.setItem(draftKey, JSON.stringify(record.data || {}));
+    sessionStorage.setItem(recordKey, String(record.id));
+    history.replaceState(null, '', '/assessment.html?draft=' + encodeURIComponent(draftId));
+  } catch (error) {
+    alert(error.message);
+    location.replace('/coaching.html');
+    return;
+  }
+}
 
 /* ---------- data ---------- */
 const OHS=[
@@ -486,7 +504,7 @@ async function saveToServer(){
   }
   const testDate=S.fa_date||new Date().toISOString().slice(0,10);
   const totalScore=parseInt(document.getElementById('fa_total_out').value)||0;
-  const payload={client_name:clientName,test_date:testDate,total_score:totalScore,data:S};
+  const payload={client_name:clientName,test_date:testDate,total_score:totalScore,data:S,trainee_id:traineeId};
   try{
     if(currentAssessmentId){
       await api.put(`/api/assessments/${currentAssessmentId}`,payload);
@@ -532,16 +550,8 @@ function renderClientList(list){
   }).join('');
 }
 
-async function loadAssessment(id){
-  try{
-    const rec=await api.get(`/api/assessments/${id}`);
-    S=rec.data||{};
-    localStorage.setItem(draftKey,JSON.stringify(S));
-    sessionStorage.setItem(recordKey,String(rec.id));
-    location.reload();
-  }catch(err){
-    alert('Ошибка загрузки записи: '+err.message);
-  }
+function loadAssessment(id){
+  location.href='/assessment.html?open='+encodeURIComponent(id);
 }
 
 async function deleteAssessment(id){
@@ -609,6 +619,10 @@ function exportPDF(){
 }
 Object.assign(window, { tab, clearAll, saveToServer, exportPDF, loadAssessment, deleteAssessment });
 document.body.hidden = false;
+if (draftId) {
+  document.getElementById('assessment-back').onclick = () => { location.href = '/coaching.html'; };
+  tab('hq');
+}
 })();
 </script>
 </body>
