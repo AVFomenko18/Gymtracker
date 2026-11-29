@@ -139,6 +139,11 @@
     .search-wrap { background: var(--app-background); border-bottom-color: var(--app-line); }
     .search-input, .modal-input, .create-choice { background: var(--app-field); border-color: var(--app-line); }
     .modal { border-radius: 24px 24px 0 0; }
+    .exercise-item, .program-item { overflow-wrap: anywhere; }
+    .ex-name, .program-item-info, .program-exercise-option-name { min-width: 0; }
+    .ex-actions, .program-exercise-option input { flex-shrink: 0; }
+    .search-input, .modal-input { min-height: 44px; font-size: 16px; }
+    .modal { max-height: 90dvh; overflow-y: auto; }
   </style>
 </head>
 <body>

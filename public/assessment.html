@@ -24,10 +24,10 @@ header{position:sticky;top:0;z-index:20;background:rgba(241,240,246,.94);
   backdrop-filter:saturate(180%) blur(12px);padding:10px 14px 8px;
   border-bottom:1px solid var(--line)}
 .hd-row{display:flex;align-items:center;gap:8px;max-width:820px;margin:0 auto 8px}
-.hd-back{border:0;background:none;font-size:22px;color:var(--ink);padding:4px 6px;cursor:pointer}
+.hd-back{border:0;background:none;font-size:22px;color:var(--ink);min-width:44px;min-height:44px;cursor:pointer}
 .hd-title{font-size:15px;font-weight:700}
-.tabs{display:flex;gap:8px;max-width:820px;margin:0 auto}
-.tab{flex:1;text-align:center;padding:11px 4px;border-radius:12px;
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:820px;margin:0 auto}
+.tab{display:grid;place-items:center;min-height:44px;text-align:center;padding:8px 4px;border-radius:12px;
   background:var(--card);border:1px solid var(--line);color:var(--mut);
   font-weight:600;font-size:13px;cursor:pointer;user-select:none}
 .tab.on{background:#e2efff;border-color:#e2efff;color:var(--acc)}
@@ -39,18 +39,19 @@ h2{font-size:16px;margin:24px 0 10px;color:var(--acc2);
   padding:12px 14px;margin:10px 0}
 label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px;font-weight:600}
 input[type=text],input[type=date],input[type=number],textarea,select{
-  width:100%;background:var(--fieldbg);border:1px solid var(--line);border-radius:10px;
+  width:100%;min-width:0;min-height:44px;background:var(--fieldbg);border:1px solid var(--line);border-radius:10px;
   color:var(--ink);padding:11px 12px;font-size:16px;font-family:inherit}
 textarea{min-height:64px;resize:vertical}
 input:focus,textarea:focus,select:focus{outline:none;border-color:var(--acc)}
-.row{display:flex;gap:10px}.row>*{flex:1}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+.row input[type=date]{display:block;min-inline-size:0}
 .chk{display:flex;align-items:flex-start;gap:10px;padding:9px 4px;
   border-bottom:1px solid var(--line);cursor:pointer}
 .chk:last-child{border-bottom:0}
 .chk input{width:22px;height:22px;margin:1px 0 0;accent-color:var(--acc);flex:0 0 auto}
 .chk span{font-size:15px;color:var(--ink)}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
-.seg button{flex:1;min-width:70px;padding:9px 6px;border-radius:10px;
+.seg button{flex:1 1 72px;min-width:0;min-height:44px;padding:8px 5px;border-radius:10px;
   border:1px solid var(--line);background:var(--fieldbg);color:var(--mut);
   font-size:13px;font-weight:600;cursor:pointer}
 .seg button.on{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -70,23 +71,39 @@ td input{padding:7px 6px;font-size:14px}
   padding:12px 14px calc(12px + env(safe-area-inset-bottom));
   background:rgba(255,255,255,.95);backdrop-filter:blur(12px);
   border-top:1px solid var(--line)}
-.bar .max{max-width:820px;margin:0 auto;display:flex;gap:10px;width:100%}
-.btn{flex:1;padding:14px;border-radius:12px;border:0;font-size:15px;
+.bar .max{max-width:820px;margin:0 auto;display:grid;grid-template-columns:1fr 1.25fr .65fr;gap:7px;width:100%}
+.btn{min-width:0;min-height:44px;padding:8px 4px;border-radius:12px;border:0;font-size:14px;
   font-weight:700;cursor:pointer}
 .btn.pdf{background:var(--acc);color:#fff}
 .btn.save{background:var(--ok);color:#fff}
-.btn.clr{background:#fdeceb;color:var(--bad);border:1px solid #f3c9c6;flex:0 0 26%}
+.btn.clr{background:#fdeceb;color:#a92746;border:1px solid #f3c9c6}
 .page{display:none}.page.on{display:block}
-.saved{position:fixed;left:50%;top:14px;transform:translateX(-50%);
+.saved{position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom));transform:translateX(-50%);
   background:var(--ok);color:#fff;padding:8px 16px;border-radius:20px;
   font-size:13px;font-weight:700;opacity:0;transition:.3s;z-index:50;pointer-events:none}
 .saved.show{opacity:1}
 .print-head{display:none}
-.client-name{font-weight:700;font-size:15px}
+.client-name{font-weight:700;font-size:15px;overflow-wrap:anywhere}
 .client-row{display:flex;align-items:center;gap:10px;padding:9px 4px;
   border-bottom:1px solid var(--line);cursor:pointer}
 .client-row:last-child{border-bottom:0}
-.client-del{border:0;background:none;color:var(--bad);font-size:18px;padding:2px 6px;cursor:pointer}
+.client-del{border:0;background:none;color:var(--bad);font-size:18px;min-width:44px;min-height:44px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+@media screen and (max-width:560px){
+  #ohs table,#ohs tbody{display:block}
+  #ohs thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #ohs tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;
+    align-items:start;padding:10px 0;border-bottom:1px solid var(--line)}
+  #ohs tr:last-child{border-bottom:0}
+  #ohs td{padding:0;border:0;min-width:0}
+  #ohs td:nth-child(3){grid-column:1/-1;grid-row:2}
+  #ohs .scorecell{grid-column:3;grid-row:1}
+  #rom table{min-width:440px}
+}
+@media screen and (max-width:370px){
+  #hq .row{display:grid;grid-template-columns:minmax(0,1fr)}
+}
 
 @media print{
   header,.bar,.tab{display:none!important}
@@ -116,9 +133,9 @@ td input{padding:7px 6px;font-size:14px}
     <span class="hd-title">InstructorPRO</span>
   </div>
   <div class="tabs">
-    <div class="tab on" data-p="fa" onclick="tab('fa')">Функц. оценка</div>
-    <div class="tab" data-p="hq" onclick="tab('hq')">Анкета здоровья</div>
-    <div class="tab" data-p="clients" onclick="tab('clients')">Мои клиенты</div>
+    <button type="button" class="tab on" data-p="fa" onclick="tab('fa')">Функц. оценка</button>
+    <button type="button" class="tab" data-p="hq" onclick="tab('hq')">Анкета здоровья</button>
+    <button type="button" class="tab" data-p="clients" onclick="tab('clients')">Мои клиенты</button>
   </div>
 </header>
 

@@ -162,6 +162,13 @@
     .prog-sheet { border-radius: 24px 24px 0 0; }
     .prog-ex-item, .prog-pick-item { border-bottom-color: var(--app-line); }
     .prog-input { background: var(--app-field); border-color: var(--app-line); }
+    #workout-date-input { min-width: 0; }
+    @media (max-width: 380px) {
+      .header { font-size: 15px; gap: 4px; padding-inline: 12px; }
+      #workout-date-input { width: 94px; }
+      .select-btn { font-size: 13px; margin-left: 0; }
+    }
+    .prog-sheet { max-height: 90dvh; overflow-y: auto; }
   </style>
 </head>
 <body>
