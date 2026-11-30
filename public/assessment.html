@@ -90,11 +90,9 @@ td input{padding:7px 6px;font-size:14px}
   font-size:13px;font-weight:700;opacity:0;transition:.3s;z-index:50;pointer-events:none}
 .saved.show{opacity:1}
 .print-head{display:none}
-.client-name{font-weight:700;font-size:15px;overflow-wrap:anywhere}
-.client-row{display:flex;align-items:center;gap:10px;padding:9px 4px;
-  border-bottom:1px solid var(--line);cursor:pointer}
-.client-row:last-child{border-bottom:0}
-.client-del{border:0;background:none;color:var(--bad);font-size:18px;min-width:44px;min-height:44px;cursor:pointer}
+#notes textarea{display:block;min-height:clamp(300px,52vh,640px)}
+#notes-status{font-size:13px;color:var(--mut);margin-top:8px;min-height:1.4em}
+#notes-save{display:block;margin-top:10px;width:100%}
 button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
 @media screen and (max-width:560px){
@@ -140,7 +138,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
   <div class="tabs">
     <button type="button" class="tab on" data-p="fa" onclick="tab('fa')">Функц. оценка</button>
     <button type="button" class="tab" data-p="hq" onclick="tab('hq')">Анкета здоровья</button>
-    <button type="button" class="tab" data-p="clients" onclick="tab('clients')">Мои клиенты</button>
+    <button type="button" class="tab" data-p="notes" onclick="tab('notes')">Заметки</button>
   </div>
 </header>
 
@@ -246,10 +244,13 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </section>
 
 <!-- ============ CLIENTS / HISTORY ============ -->
-<section class="page" id="clients">
-  <h1>Мои клиенты</h1>
-  <div class="sub">Сохранённые оценки, сгруппированные по клиенту. Открой запись, чтобы посмотреть или отредактировать.</div>
-  <div id="clientsList"><div class="note">Загрузка…</div></div>
+<section class="page" id="notes">
+  <h1 id="notes-heading">Заметки</h1>
+  <div class="card">
+    <textarea id="notes-text" aria-labelledby="notes-heading" maxlength="50000" disabled></textarea>
+    <p id="notes-status" role="status"></p>
+    <button type="button" id="notes-save" class="btn save" disabled>Сохранить</button>
+  </div>
 </section>
 
 </div>
@@ -501,11 +502,59 @@ recompute();
 updateRecordStatus();
 
 /* ---------- tabs ---------- */
+const notesText = document.getElementById('notes-text');
+const notesStatus = document.getElementById('notes-status');
+const notesSave = document.getElementById('notes-save');
+let savedNotes = null;
+let loadingNotes = false;
+
+async function loadNotes() {
+  if (savedNotes !== null || loadingNotes) return;
+  loadingNotes = true;
+  notesStatus.textContent = 'Загрузка…';
+  try {
+    const result = await api.get('/api/coach-notes');
+    if (!result) return;
+    notesText.value = savedNotes = result.text;
+    notesText.disabled = false;
+    notesStatus.textContent = '';
+  } catch (error) {
+    notesStatus.textContent = error.message + ' Нажмите вкладку «Заметки», чтобы повторить.';
+  } finally { loadingNotes = false; }
+}
+
+notesText.oninput = () => {
+  notesSave.disabled = notesText.value === savedNotes;
+  notesStatus.textContent = notesSave.disabled ? '' : 'Есть несохранённые изменения';
+};
+notesSave.onclick = async () => {
+  notesText.disabled = notesSave.disabled = true;
+  notesStatus.textContent = 'Сохранение…';
+  try {
+    const result = await api.put('/api/coach-notes', { text: notesText.value });
+    if (!result) return;
+    savedNotes = notesText.value;
+    notesStatus.textContent = 'Сохранено';
+  } catch (error) {
+    notesStatus.textContent = error.message;
+  } finally {
+    notesText.disabled = false;
+    notesSave.disabled = notesText.value === savedNotes;
+  }
+};
+window.addEventListener('beforeunload', event => {
+  if (savedNotes === null || notesText.value === savedNotes) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
+
 function tab(p){
+  if (healthMode && p !== 'hq') return;
   document.querySelectorAll('.page').forEach(x=>x.classList.toggle('on',x.id===p));
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.p===p));
   window.scrollTo(0,0);
-  if(p==='clients') refreshClientList();
+  if (!healthMode) document.querySelector('.bar').style.display = p === 'notes' ? 'none' : '';
+  if (p === 'notes') loadNotes();
 }
 function clearAll(){
   if(!confirm('Очистить форму для новой оценки? Несохранённые правки будут потеряны.'))return;
@@ -547,54 +596,6 @@ async function saveToServer(){
   }
 }
 
-/* ---------- clients / history ---------- */
-async function refreshClientList(){
-  const el=document.getElementById('clientsList');
-  el.innerHTML='<div class="note">Загрузка…</div>';
-  try{
-    const list=await api.get('/api/assessments');
-    renderClientList(list);
-  }catch(err){
-    el.innerHTML=`<div class="note">Ошибка загрузки: ${esc(err.message)}</div>`;
-  }
-}
-function renderClientList(list){
-  const el=document.getElementById('clientsList');
-  if(!list.length){
-    el.innerHTML='<div class="note">Пока нет сохранённых оценок.</div>';
-    return;
-  }
-  const groups={};
-  list.forEach(a=>{ (groups[a.client_name]=groups[a.client_name]||[]).push(a); });
-  const names=Object.keys(groups).sort((a,b)=>a.localeCompare(b,'ru'));
-  el.innerHTML=names.map(name=>{
-    const rows=groups[name].map(a=>`
-      <div class="client-row" onclick="loadAssessment(${a.id})">
-        <span style="flex:1">${esc(a.test_date)} · балл ${a.total_score ?? '—'}</span>
-        <button type="button" class="client-del" onclick="event.stopPropagation();deleteAssessment(${a.id})">✕</button>
-      </div>`).join('');
-    return `<div class="client-name" style="margin-top:14px">${esc(name)}</div><div class="card">${rows}</div>`;
-  }).join('');
-}
-
-function loadAssessment(id){
-  location.href='/assessment.html?open='+encodeURIComponent(id);
-}
-
-async function deleteAssessment(id){
-  if(!confirm('Удалить эту запись оценки? Отменить нельзя.'))return;
-  try{
-    await api.delete(`/api/assessments/${id}`);
-    if(currentAssessmentId===id){
-      currentAssessmentId=null;
-      sessionStorage.removeItem(recordKey);
-      updateRecordStatus();
-    }
-    refreshClientList();
-  }catch(err){
-    alert('Ошибка удаления: '+err.message);
-  }
-}
 
 /* ---------- export to PDF (new tab, native print works there) ---------- */
 function bakeValues(root){
@@ -606,11 +607,10 @@ function bakeValues(root){
   });
 }
 function buildPrintHTML(){
-  bakeValues(document);
+  document.querySelectorAll('#fa, #hq').forEach(bakeValues);
   const wrap=document.querySelector('.wrap').cloneNode(true);
-  wrap.querySelectorAll('.page').forEach(p=>{ if(p.id!=='clients') p.classList.add('on'); });
-  const clientsPage=wrap.querySelector('#clients');
-  if(clientsPage) clientsPage.remove();
+  wrap.querySelector('#notes').remove();
+  wrap.querySelectorAll('.page').forEach(p=>p.classList.add('on'));
   const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
   return '<!doctype html><html><head><meta charset="utf-8">'+
     '<meta name="viewport" content="width=device-width,initial-scale=1">'+
@@ -644,7 +644,7 @@ function exportPDF(){
     alert('Не удалось сохранить. Сделай скриншоты формы как временный вариант, сообщи об ошибке.');
   }
 }
-Object.assign(window, { tab, clearAll, saveToServer, exportPDF, loadAssessment, deleteAssessment });
+Object.assign(window, { tab, clearAll, saveToServer, exportPDF });
 if (healthMode) {
   document.querySelector('.tabs').hidden = true;
   document.querySelector('.tabs').style.display = 'none';

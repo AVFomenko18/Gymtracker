@@ -170,6 +170,25 @@
         details.append(element('summary', 'Привязка к аккаунту', 'coach-muted'), assessmentLinkForm(record));
         card.append(details);
       }
+      const remove = element('button', 'Удалить оценку', 'btn-danger');
+      remove.type = 'button';
+      remove.style.fontSize = '14px';
+      remove.onclick = async () => {
+        if (!confirm('Удалить эту запись оценки? Отменить нельзя.')) return;
+        remove.disabled = true;
+        try {
+          if (!await api.delete('/api/assessments/' + encodeURIComponent(record.id))) return;
+          await loadDirectory();
+          if (selected !== client || activeTab !== 'assessments') return;
+          const updated = clients.find(entry => client.id
+            ? entry.id === client.id : !entry.id && entry.name === client.name);
+          if (updated) openClient(updated);
+          else closeClient();
+        } catch (error) {
+          alert(error.message);
+        } finally { remove.disabled = false; }
+      };
+      card.append(remove);
       content.append(card);
     }
   }

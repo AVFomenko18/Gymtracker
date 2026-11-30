@@ -10,6 +10,7 @@ const measurementsRouter = require('./src/routes/measurements');
 const mealsRouter = require('./src/routes/meals');
 const programsRouter = require('./src/routes/programs');
 const assessmentsRouter = require('./src/routes/assessments');
+const coachNotesRouter = require('./src/routes/coach-notes');
 const habitsRouter = require('./src/routes/habits');
 const healthQuestionnairesRouter = require('./src/routes/health-questionnaires');
 const coachingRouter = require('./src/routes/coaching');
@@ -19,6 +20,7 @@ const prepareCoachSchema = require('./src/coach-schema');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+app.use('/api/coach-notes', authMiddleware, requireCoach, express.json({ limit: '512kb' }), coachNotesRouter);
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 

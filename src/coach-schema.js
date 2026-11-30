@@ -44,6 +44,11 @@ function prepareCoachSchema() {
     CREATE INDEX IF NOT EXISTS idx_assessments_user ON assessments(user_id);
     ALTER TABLE body_measurements ADD COLUMN IF NOT EXISTS abdomen_sides_cm NUMERIC(5,2);
 
+    CREATE TABLE IF NOT EXISTS coach_notes (
+      coach_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      text TEXT NOT NULL CHECK (char_length(text) <= 50000)
+    );
+
     CREATE TABLE IF NOT EXISTS health_questionnaires (
       user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       data JSONB NOT NULL,
