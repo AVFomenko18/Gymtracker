@@ -27,24 +27,6 @@ router.get('/trainees', requireCoach, async (req, res) => {
   res.json(rows);
 });
 
-router.put('/trainees/link-assessment/:assessmentId', requireCoach, async (req, res) => {
-  const { assessmentId } = req.params;
-  const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
-  if (!/^[1-9]\d{0,17}$/.test(assessmentId) || !username || username.length > 100) {
-    return res.status(400).json({ error: 'Укажите точный логин подопечного' });
-  }
-  const { rows } = await pool.query(
-    `UPDATE assessments a SET trainee_id = u.id
-     FROM users u
-     WHERE a.id = $1 AND a.user_id = $2 AND u.username = $3 AND u.role = 'user'
-       AND (a.trainee_id IS NULL OR a.trainee_id = u.id)
-     RETURNING u.id, u.name, u.username`,
-    [assessmentId, req.dbUser.id, username]
-  );
-  if (!rows.length) return res.status(404).json({ error: 'Логин не найден или анкета уже привязана' });
-  res.json(rows[0]);
-});
-
 router.get('/trainees/:id/details', requireCoach, async (req, res) => {
   const traineeId = req.params.id;
   if (!/^[1-9]\d{0,17}$/.test(traineeId)) return res.status(404).json({ error: 'Подопечный не найден' });

@@ -90,10 +90,12 @@ router.put('/:id', async (req, res) => {
 
 // Delete
 router.delete('/:id', async (req, res) => {
-  await pool.query(
-    `DELETE FROM assessments WHERE id = $1 AND user_id = $2`,
-    [req.params.id, req.dbUser.id]
-  );
+  try {
+    await pool.query('DELETE FROM assessments WHERE id = $1 AND user_id = $2', [req.params.id, req.dbUser.id]);
+  } catch (error) {
+    if (error.code !== '23503' || error.constraint !== 'assessment_workouts_assessment_fkey') throw error;
+    return res.status(409).json({ error: 'К этой карточке привязаны тренировки. Удаление карточки недоступно.' });
+  }
   res.json({ ok: true });
 });
 

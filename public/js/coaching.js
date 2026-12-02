@@ -95,7 +95,7 @@
     clientView.hidden = false;
     byId('client-name').textContent = client.name;
     byId('client-type').textContent = client.username ? '@' + client.username : 'Клиент без подключённого аккаунта';
-    const buttons = (client.connected ? tabs : client.id ? tabs.slice(0, 2) : tabs.slice(0, 1)).map(([key, label]) => {
+    const buttons = (client.connected ? tabs : tabs.slice(0, 2)).map(([key, label]) => {
       const button = element('button', label, 'btn-primary');
       button.type = 'button';
       button.dataset.panel = key;
@@ -232,6 +232,16 @@
     }
   }
 
+  function assignmentEndpoint(target) {
+    return '/api/coaching/trainees/' + encodeURIComponent(target) + '/assignments';
+  }
+
+  function workoutUrl(target, id) {
+    const params = new URLSearchParams({ trainee: target });
+    if (id) params.set('id', id);
+    return '/workout.html?' + params;
+  }
+
   async function openPanel(key) {
     const version = ++requestVersion;
     const client = selected;
@@ -249,25 +259,40 @@
     try {
       const endpoint = '/api/coaching/trainees/' + encodeURIComponent(client.id);
       if (key === 'workouts') {
-        const [plans, history] = await Promise.all([
-          api.get(endpoint + '/assignments'),
+        const manualTargets = client.records.map(record => 'assessment:' + record.id);
+        const target = client.id || manualTargets[0];
+        const [assignedPlans, manualPlans, history] = await Promise.all([
+          client.id ? api.get(assignmentEndpoint(client.id)) : [],
+          Promise.all(manualTargets.map(async target => {
+            const plans = await api.get(assignmentEndpoint(target));
+            return (plans || []).map(plan => ({ ...plan, target }));
+          })),
           client.connected ? api.get(endpoint + '/workouts') : []
         ]);
-        if (version !== requestVersion || !plans || !history) return;
+        if (version !== requestVersion || !assignedPlans || !history) return;
         content.replaceChildren();
         const create = element('a', '+ Новая тренировка', 'btn-primary');
-        create.href = '/workout.html?trainee=' + encodeURIComponent(client.id);
+        create.href = workoutUrl(target);
         content.append(create);
+        const plans = [
+          ...assignedPlans.map(plan => ({ ...plan, target: client.id })),
+          ...manualPlans.flat()
+        ].sort((a, b) => b.date.localeCompare(a.date));
         if (plans.length) {
-          content.append(element('h3', 'Назначенные тренировки'));
+          content.append(element('h3', 'Тренировки от тренера'));
           for (const plan of plans) {
             const card = element('article', '', 'card');
             card.append(element('h3', plan.title), element('p', dateLabel(plan.date) + ' · ' + plan.exercise_count + ' упр.', 'coach-muted'));
+            if (String(plan.target).startsWith('assessment:')) {
+              card.append(element('p', 'Видна только тренеру', 'coach-muted'));
+            }
             const edit = element('a', 'Редактировать', 'btn-outline');
-            edit.href = '/workout.html?trainee=' + encodeURIComponent(client.id) + '&id=' + encodeURIComponent(plan.id);
+            edit.href = workoutUrl(plan.target, plan.id);
             card.append(edit);
             content.append(card);
           }
+        } else {
+          content.append(element('p', 'Тренировок пока нет.', 'coach-muted'));
         }
         if (client.connected) {
           content.append(element('h3', 'История подопечного'));
@@ -297,7 +322,8 @@
     status.hidden = true;
     directory.hidden = false;
     const traineeId = new URLSearchParams(location.search).get('trainee');
-    const client = traineeId && clients.find(entry => String(entry.id) === traineeId);
+    const client = traineeId && clients.find(entry => String(entry.id) === traineeId ||
+      entry.records.some(record => 'assessment:' + record.id === traineeId));
     if (client) {
       openClient(client);
       openPanel('workouts');

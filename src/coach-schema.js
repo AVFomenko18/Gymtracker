@@ -53,6 +53,16 @@ function prepareCoachSchema() {
     ALTER TABLE assessments ADD COLUMN IF NOT EXISTS trainee_id BIGINT
       REFERENCES users(id) ON DELETE SET NULL;
     CREATE INDEX IF NOT EXISTS idx_assessments_user ON assessments(user_id);
+    CREATE TABLE IF NOT EXISTS assessment_workouts (
+      id BIGSERIAL PRIMARY KEY,
+      assessment_id BIGINT NOT NULL,
+      date DATE NOT NULL,
+      coach_plan JSONB NOT NULL,
+      coach_plan_version INTEGER NOT NULL DEFAULT 0,
+      CONSTRAINT assessment_workouts_assessment_fkey FOREIGN KEY (assessment_id)
+        REFERENCES assessments(id) ON DELETE RESTRICT,
+      UNIQUE (assessment_id, date)
+    );
     ALTER TABLE body_measurements ADD COLUMN IF NOT EXISTS abdomen_sides_cm NUMERIC(5,2);
 
     CREATE TABLE IF NOT EXISTS coach_notes (
