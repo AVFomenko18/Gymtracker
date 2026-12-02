@@ -1,4 +1,4 @@
-const CACHE = 'gymtracker-v23';
+const CACHE = 'gymtracker-v24';
 const STATIC = [
   '/',
   '/index.html',

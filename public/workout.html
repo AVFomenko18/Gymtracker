@@ -173,6 +173,7 @@
     .coach-plan-fields label { display:block; margin:8px 0; }
     .coach-plan-fields .input-field { width:100%; text-align:left; }
     .plan-hint { color:var(--app-muted); font-size:13px; margin:4px 0 8px; }
+    #plan-retry[hidden] { display:none; }
     #copy-trainee-dialog {
       width:min(calc(100% - 24px), 508px); max-height:90dvh; margin:auto; padding:16px;
       border:0; border-radius:21px; background:var(--tg-theme-bg-color);
@@ -247,10 +248,10 @@
   <script>
     if (!localStorage.getItem('gymToken')) { location.href = '/login.html'; }
 
-    function goBack() {
+    async function goBack() {
       if (selectMode) { toggleSelectMode(); return; }
       if (coachMode) {
-        if (planDirty && !confirm('Выйти без сохранения плана тренировки?')) return;
+        if (existingId && !await flushPlanSave() && !confirm('Выйти без сохранения последних изменений?')) return;
         location.href = '/coaching.html?trainee=' + encodeURIComponent(traineeId);
         return;
       }
@@ -280,7 +281,6 @@
     const traineeId = params.get('trainee');
     const coachMode = Boolean(traineeId);
     const assignmentApi = '/api/coaching/trainees/' + encodeURIComponent(traineeId || '') + '/assignments';
-    const draftKey = 'assignment:' + (localStorage.getItem('gymUsername') || '') + ':' + traineeId + ':' + (existingId || 'new');
     let coachPlan = null;
     let planTitle = '';
     let planComment = '';
@@ -288,7 +288,12 @@
     let savedDate = '';
     let planDirty = false;
     let editingSet = null;
-    let savingPlan = false;
+    let savingPlan = null;
+    let planSaveTimer;
+    let planVersion = 0;
+    let planFeedback = '';
+    let planSaveError = false;
+    let startingPlan = false;
     let canCopyToTrainee = false;
     const htmlText = value => String(value ?? '').replace(/[&<>"']/g, c =>
       ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -309,29 +314,38 @@
       if (!data || !exList) return;
       exercises = exList;
       traineeName = data.trainee_name;
+      if (!existingId) {
+        setDateInput(localToday());
+        await startOwnEditor();
+        return;
+      }
       planTitle = data.coach_plan?.title || '';
       planComment = data.coach_plan?.comment || '';
-      const draft = sessionStorage.getItem(draftKey);
-      sessionStorage.removeItem(draftKey);
-      const state = draft ? JSON.parse(draft) : null;
-      if (state) {
-        planTitle = state.title;
-        planComment = state.comment;
-        sets = state.sets;
-        planDirty = state.dirty;
-        supersets = state.supersets || [];
-      } else {
-        sets = planSets(data.coach_plan, false);
-        supersets = (data.coach_plan?.supersets || []).map(([a,b]) => ({
-          id: crypto.randomUUID(), exercise_id_1: a, exercise_id_2: b
-        }));
-      }
-      setDateInput(state?.date || data.date || localToday());
+      planVersion = data.coach_plan_version;
+      sets = planSets(data.coach_plan, false);
+      supersets = (data.coach_plan?.supersets || []).map(([a,b]) => ({
+        id: crypto.randomUUID(), exercise_id_1: a, exercise_id_2: b
+      }));
+      setDateInput(data.date);
       if (addExerciseId) addExerciseById(addExerciseId);
       const clean = new URLSearchParams({ trainee: traineeId });
       if (existingId) clean.set('id', existingId);
       history.replaceState({}, '', '/workout.html?' + clean);
       render();
+    }
+
+    async function startOwnEditor() {
+      if (startingPlan) return;
+      const date = document.getElementById('workout-date-input').value;
+      if (!date) return;
+      startingPlan = true;
+      try {
+        const result = await api.post(assignmentApi + '/start', { date });
+        if (result) location.replace('/workout.html?' + new URLSearchParams({ trainee: traineeId, id: result.id }));
+      } catch (error) {
+        planFeedback = error.message;
+        render();
+      } finally { startingPlan = false; }
     }
 
     async function init() {
@@ -409,7 +423,11 @@
     }
 
     async function changeDate(newDate) {
-      if (coachMode) { planDirty = true; return; }
+      if (coachMode) {
+        if (existingId) schedulePlanSave();
+        else await startOwnEditor();
+        return;
+      }
       if (!workoutId || !newDate) return;
       try {
         await api.put(`/api/workouts/${workoutId}`, { date: newDate });
@@ -421,6 +439,7 @@
     }
 
     function toggleSelectMode() {
+      if (coachMode && !existingId) return;
       selectMode = !selectMode;
       selectedExercises.clear();
       document.getElementById('select-toggle-btn').textContent = selectMode ? 'Готово' : 'Выбрать';
@@ -489,6 +508,14 @@
     }
 
     function render() {
+      if (coachMode && !existingId) {
+        document.getElementById('main-content').innerHTML = `<div class="card">
+          <strong>Тренировка для ${htmlText(traineeName)}</strong>
+          <p class="plan-hint" role="status">${htmlText(planFeedback || 'Выберите дату тренировки.')}</p>
+          <button class="btn-primary" type="button" onclick="startOwnEditor()">Открыть тренировку на выбранную дату</button>
+        </div>`;
+        return;
+      }
       const groups = groupByExercise();
       const realSetsAll = sets.filter(s => !s._placeholder);
       const totalTonnage = calcTonnage(realSetsAll);
@@ -503,9 +530,11 @@
         html += `<div class="card coach-plan-fields">
           <strong>Тренировка для ${htmlText(traineeName)}</strong>
           <label>Название<input type="text" class="input-field" maxlength="80" value="${htmlText(planTitle)}"
-            oninput="planTitle=this.value;planDirty=true"></label>
+            oninput="planTitle=this.value;schedulePlanSave(450)"></label>
           <label>Комментарий<textarea class="input-field" rows="2" maxlength="500"
-            oninput="planComment=this.value;planDirty=true">${htmlText(planComment)}</textarea></label>
+            oninput="planComment=this.value;schedulePlanSave(450)">${htmlText(planComment)}</textarea></label>
+          <p id="plan-save-status" class="plan-hint" role="status">${htmlText(planFeedback)}</p>
+          <button id="plan-retry" type="button" class="btn-outline" onclick="flushPlanSave()" hidden>Повторить сохранение</button>
         </div>`;
       } else if (coachPlan) {
         html += `<div class="card"><strong>${htmlText(coachPlan.title)}</strong>
@@ -514,6 +543,10 @@
       }
 
       if (!selectMode) {
+        if (canCopyToTrainee) {
+          html += `<button class="btn-outline" type="button" onclick="openTraineeCopy('live')"
+            style="width:100%;justify-content:center;margin-bottom:10px">🏋️ Тренировка подопечного</button>`;
+        }
         html += `<div class="card">
           <button class="btn-primary" onclick="goToExercisePicker()" style="margin-bottom:0">
             + Выбрать упражнение
@@ -622,14 +655,12 @@
         }
       }
 
-      if (coachMode && !selectMode) {
-        html += `<button class="btn-primary" type="button" onclick="saveCoachPlan(this)">${existingId ? 'Сохранить изменения' : 'Назначить тренировку'}</button>`;
-      }
       if (sets.length === 0) {
         html = `<div class="empty">Нет подходов.<br>Выбери упражнение ниже.</div>` + html;
       }
 
       document.getElementById('main-content').innerHTML = html;
+      if (coachMode) updatePlanFeedback();
     }
 
     // Reorder groups so superset partners are adjacent
@@ -663,7 +694,7 @@
       }
       if (coachMode) {
         supersets = supersets.filter(ss => !selectedExercises.has(String(ss.exercise_id_1)) && !selectedExercises.has(String(ss.exercise_id_2)));
-        planDirty = true;
+        schedulePlanSave();
       }
       toggleSelectMode();
     }
@@ -674,7 +705,7 @@
       if (coachMode) {
         supersets = supersets.filter(ss => ![id1,id2].includes(String(ss.exercise_id_1)) && ![id1,id2].includes(String(ss.exercise_id_2)));
         supersets.push({ id: crypto.randomUUID(), exercise_id_1: id1, exercise_id_2: id2 });
-        planDirty = true;
+        schedulePlanSave();
         toggleSelectMode();
         return;
       }
@@ -689,9 +720,9 @@
     }
 
     async function removeSuperset(supersetId) {
-      if (coachMode) planDirty = true;
-      else await api.delete(`/api/workouts/${workoutId}/supersets/${supersetId}`);
+      if (!coachMode) await api.delete(`/api/workouts/${workoutId}/supersets/${supersetId}`);
       supersets = supersets.filter(ss => String(ss.id) !== String(supersetId));
+      if (coachMode) schedulePlanSave();
       render();
     }
 
@@ -731,9 +762,13 @@
     copyClose.onclick = () => copyDialog.close();
     copyDialog.addEventListener('cancel', event => { if (copySaving) event.preventDefault(); });
 
-    async function openTraineeCopy() {
+    let traineeDialogMode = 'copy';
+    async function openTraineeCopy(mode = 'copy') {
       if (!canCopyToTrainee || copyLoading || copyDialog.open) return;
       copyLoading = true;
+      traineeDialogMode = mode;
+      document.getElementById('copy-trainee-heading').textContent = mode === 'live' ? 'Тренировка подопечного' : 'Скопировать подопечному';
+      copyConfirm.textContent = mode === 'live' ? 'Открыть тренировку' : 'Скопировать';
       copyRecipient.replaceChildren(new Option('Выберите подопечного', ''));
       copyRecipient.disabled = true;
       copyDate.value = localToday();
@@ -758,6 +793,7 @@
     document.getElementById('copy-trainee-form').onsubmit = async event => {
       event.preventDefault();
       if (!canCopyToTrainee || copySaving || !copyRecipient.value || !copyDate.value) return;
+      const targetId = copyRecipient.value;
       const groups = groupByExercise();
       const included = new Set(groups.map(group => group.exercise_id));
       const payload = {
@@ -774,9 +810,16 @@
       copySaving = copyRecipient.disabled = copyDate.disabled = copyConfirm.disabled = copyClose.disabled = true;
       copyStatus.textContent = 'Сохранение…';
       try {
-        const result = await api.post('/api/coaching/trainees/' + encodeURIComponent(copyRecipient.value) + '/assignments', payload);
+        const endpoint = '/api/coaching/trainees/' + encodeURIComponent(targetId) + '/assignments';
+        const result = traineeDialogMode === 'live'
+          ? await api.post(endpoint + '/start', { date: payload.date })
+          : await api.post(endpoint, payload);
         if (!result) return;
         copyDialog.close();
+        if (traineeDialogMode === 'live') {
+          location.href = '/workout.html?' + new URLSearchParams({ trainee: targetId, id: result.id });
+          return;
+        }
         showToast('Тренировка назначена подопечному');
       } catch (error) {
         copyStatus.textContent = error.message;
@@ -785,12 +828,9 @@
       }
     };
 
-    function goToExercisePicker() {
+    async function goToExercisePicker() {
       if (coachMode) {
-        sessionStorage.setItem(draftKey, JSON.stringify({
-          title: planTitle, comment: planComment, sets, supersets, dirty: planDirty,
-          date: document.getElementById('workout-date-input').value
-        }));
+        if (!await flushPlanSave()) return;
         const picker = new URLSearchParams({ mode: 'select', trainee: traineeId });
         if (existingId) picker.set('workoutId', existingId);
         location.href = '/exercises.html?' + picker;
@@ -815,7 +855,7 @@
         exercise_name: ex.name, muscle_group: ex.muscle_group,
         weight: 0, reps: 0, _placeholder: true,
       });
-      if (coachMode) planDirty = true;
+      if (coachMode) schedulePlanSave();
       render();
       setTimeout(() => document.getElementById(`w-${exerciseId}`)?.focus(), 100);
     }
@@ -843,15 +883,15 @@
       else if (phIdx !== -1) sets.splice(phIdx, 1, newSet);
       else sets.push(newSet);
       editingSet = null;
-      if (coachMode) planDirty = true;
+      if (coachMode) schedulePlanSave();
       wInput.value = ''; rInput.value = '';
       render();
     }
 
     async function deleteSet(setId, exerciseId) {
       if (!coachMode) await api.delete(`/api/workouts/sets/${setId}`);
-      else planDirty = true;
       sets = sets.filter(s => String(s.id) !== String(setId));
+      if (coachMode) schedulePlanSave();
       // Deleting the last remaining set for an exercise used to make the
       // whole exercise vanish from the day — keep it as an empty card instead.
       if (sets.some(s => String(s.exercise_id) === String(exerciseId))) {
@@ -873,32 +913,70 @@
       weight.focus();
     }
 
-    async function saveCoachPlan(button) {
-      if (savingPlan) return;
-      const date = document.getElementById('workout-date-input').value;
-      const payload = {
-        date, title: planTitle.trim(), comment: planComment.trim(),
+    function updatePlanFeedback() {
+      const status = document.getElementById('plan-save-status');
+      const retry = document.getElementById('plan-retry');
+      if (status) status.textContent = planFeedback;
+      if (retry) retry.hidden = !planSaveError;
+    }
+
+    function schedulePlanSave(delay = 0) {
+      planDirty = true;
+      planSaveError = false;
+      planFeedback = 'Сохранение…';
+      updatePlanFeedback();
+      clearTimeout(planSaveTimer);
+      planSaveTimer = setTimeout(flushPlanSave, delay);
+    }
+
+    function planPayload() {
+      return {
+        date: document.getElementById('workout-date-input').value,
+        title: planTitle.trim() || 'Тренировка от тренера', comment: planComment.trim(),
+        version: planVersion,
         supersets: supersets.map(pair => [String(pair.exercise_id_1), String(pair.exercise_id_2)]),
         exercises: groupByExercise().map(group => ({
           exercise_id: group.exercise_id,
           sets: group.sets.filter(set => !set._placeholder).map(set => ({ weight: set.weight, reps: set.reps }))
         }))
       };
-      if (!date || !payload.title || !payload.exercises.length) {
-        alert('Укажите дату, название и хотя бы одно упражнение.');
-        return;
-      }
-      savingPlan = button.disabled = true;
-      try {
-        const result = existingId
-          ? await api.put(assignmentApi + '/' + encodeURIComponent(existingId), payload)
-          : await api.post(assignmentApi, payload);
-        if (!result) return;
-        planDirty = false;
-        goBack();
-      } catch (error) { alert(error.message); }
-      finally { savingPlan = button.disabled = false; }
     }
+
+    async function flushPlanSave() {
+      clearTimeout(planSaveTimer);
+      if (savingPlan) return savingPlan;
+      if (!planDirty) return true;
+      savingPlan = (async () => {
+        planSaveError = false;
+        planFeedback = 'Сохранение…';
+        updatePlanFeedback();
+        while (planDirty) {
+          planDirty = false;
+          try {
+            const data = await api.put(assignmentApi + '/' + encodeURIComponent(existingId), planPayload());
+            if (!data) return false;
+            planVersion = data.version;
+          } catch (error) {
+            planDirty = true;
+            planSaveError = true;
+            planFeedback = error.message;
+            updatePlanFeedback();
+            return false;
+          }
+        }
+        planFeedback = 'Сохранено';
+        updatePlanFeedback();
+        return true;
+      })();
+      try { return await savingPlan; }
+      finally { savingPlan = null; }
+    }
+
+    window.addEventListener('beforeunload', event => {
+      if (!coachMode || (!planDirty && !savingPlan)) return;
+      event.preventDefault();
+      event.returnValue = '';
+    });
 
     // ── Programs ──────────────────────────────────────────────────────────────
 

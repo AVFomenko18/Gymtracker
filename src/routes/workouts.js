@@ -117,7 +117,9 @@ router.put('/:id', async (req, res) => {
       [date, req.params.id, req.dbUser.id]
     );
     if (collision.rows.length) return null;
-    return db.query('UPDATE workouts SET date = $1 WHERE id = $2 AND user_id = $3 RETURNING *',
+    return db.query(`UPDATE workouts SET date = $1,
+      coach_plan_version = coach_plan_version + CASE WHEN coach_plan IS NOT NULL AND date <> $1 THEN 1 ELSE 0 END
+      WHERE id = $2 AND user_id = $3 RETURNING *`,
       [date, req.params.id, req.dbUser.id]);
   });
   if (!result) return res.status(409).json({ error: 'На эту дату уже есть тренировка. Выберите другую дату.' });
