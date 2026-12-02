@@ -50,9 +50,6 @@
     .avatar-circle, .btn-save { background: var(--app-blue-soft); color: var(--tg-theme-button-color); }
     .field-input, .field-readonly { background: var(--app-field); border-color: var(--app-line); }
     .coach-link { margin-top: 10px; text-align: center; text-decoration: none; }
-    #workout-permission { min-height:44px; display:flex; align-items:center; gap:10px; font-size:14px; }
-    #allow-coach-workouts { flex:none; width:20px; height:20px; accent-color:var(--tg-theme-button-color); }
-    #workout-permission-status { font-size:13px; color:var(--app-muted); }
   </style>
 </head>
 <body>
@@ -93,11 +90,6 @@
 
     <div class="card" id="health-profile" hidden>
       <a class="btn-primary coach-link" href="/assessment.html?self=1">Моя анкета здоровья</a>
-      <label id="workout-permission">
-        <input id="allow-coach-workouts" type="checkbox" disabled>
-        Разрешить тренерам Gym Tracker назначать мне тренировки
-      </label>
-      <p id="workout-permission-status" role="status"></p>
     </div>
 
     <!-- Logout -->
@@ -124,24 +116,6 @@
         if (!profile) return;
         document.getElementById('coach-tools').hidden = profile.role !== 'coach';
         document.getElementById('health-profile').hidden = profile.role === 'coach';
-        if (profile.role === 'user') {
-          const allow = document.getElementById('allow-coach-workouts');
-          const status = document.getElementById('workout-permission-status');
-          allow.checked = profile.allow_coach_workouts === true;
-          allow.disabled = false;
-          allow.onchange = async () => {
-            const allowed = allow.checked;
-            allow.disabled = true;
-            status.textContent = '';
-            try {
-              const saved = await api.put('/api/me/coach-workouts', { allowed });
-              if (saved) status.textContent = 'Сохранено';
-            } catch (error) {
-              allow.checked = !allowed;
-              status.textContent = error.message;
-            } finally { allow.disabled = false; }
-          };
-        }
       }).catch(() => {});
     }
 

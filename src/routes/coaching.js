@@ -2,6 +2,7 @@ const express = require('express');
 const pool = require('../db');
 const requireCoach = require('../middleware/coach');
 const assignmentsRouter = require('./workout-assignments');
+const { traineeRelationship } = require('../coach-trainees');
 
 const router = express.Router();
 router.use((req, res, next) => {
@@ -16,16 +17,32 @@ router.use('/trainees/:id/assignments', requireCoach, assignmentsRouter);
 
 router.get('/trainees', requireCoach, async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT u.id, u.name, u.username, u.allow_coach_workouts, l.share_details,
+    `SELECT u.id, u.name, u.username, l.share_details,
             l.coach_id IS NOT NULL AS connected
      FROM users u LEFT JOIN coach_links l ON l.trainee_id = u.id AND l.coach_id = $1
-     WHERE u.role = 'user' AND (u.allow_coach_workouts OR l.coach_id IS NOT NULL OR EXISTS (
-       SELECT 1 FROM workouts w WHERE w.user_id = u.id AND w.assigned_by = $1
-     ))
+     WHERE u.role = 'user' AND ${traineeRelationship}
      ORDER BY u.name, u.id`,
     [req.dbUser.id]
   );
   res.json(rows);
+});
+
+router.put('/trainees/link-assessment/:assessmentId', requireCoach, async (req, res) => {
+  const { assessmentId } = req.params;
+  const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
+  if (!/^[1-9]\d{0,17}$/.test(assessmentId) || !username || username.length > 100) {
+    return res.status(400).json({ error: 'Укажите точный логин подопечного' });
+  }
+  const { rows } = await pool.query(
+    `UPDATE assessments a SET trainee_id = u.id
+     FROM users u
+     WHERE a.id = $1 AND a.user_id = $2 AND u.username = $3 AND u.role = 'user'
+       AND (a.trainee_id IS NULL OR a.trainee_id = u.id)
+     RETURNING u.id, u.name, u.username`,
+    [assessmentId, req.dbUser.id, username]
+  );
+  if (!rows.length) return res.status(404).json({ error: 'Логин не найден или анкета уже привязана' });
+  res.json(rows[0]);
 });
 
 router.get('/trainees/:id/details', requireCoach, async (req, res) => {

@@ -255,23 +255,17 @@
         ]);
         if (version !== requestVersion || !plans || !history) return;
         content.replaceChildren();
-        if (client.allow_coach_workouts) {
-          const create = element('a', '+ Новая тренировка', 'btn-primary');
-          create.href = '/workout.html?trainee=' + encodeURIComponent(client.id);
-          content.append(create);
-        } else {
-          content.append(element('p', 'Для назначения подопечный может открыть доступ в своём профиле.', 'coach-muted'));
-        }
+        const create = element('a', '+ Новая тренировка', 'btn-primary');
+        create.href = '/workout.html?trainee=' + encodeURIComponent(client.id);
+        content.append(create);
         if (plans.length) {
           content.append(element('h3', 'Назначенные тренировки'));
           for (const plan of plans) {
             const card = element('article', '', 'card');
             card.append(element('h3', plan.title), element('p', dateLabel(plan.date) + ' · ' + plan.exercise_count + ' упр.', 'coach-muted'));
-            if (client.allow_coach_workouts) {
-              const edit = element('a', 'Редактировать', 'btn-outline');
-              edit.href = '/workout.html?trainee=' + encodeURIComponent(client.id) + '&id=' + encodeURIComponent(plan.id);
-              card.append(edit);
-            }
+            const edit = element('a', 'Редактировать', 'btn-outline');
+            edit.href = '/workout.html?trainee=' + encodeURIComponent(client.id) + '&id=' + encodeURIComponent(plan.id);
+            card.append(edit);
             content.append(card);
           }
         }

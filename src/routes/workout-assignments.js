@@ -1,6 +1,7 @@
 const express = require('express');
 const pool = require('../db');
 const withWorkoutOwnerLock = require('../workout-owner-lock');
+const { findTrainee } = require('../coach-trainees');
 const router = express.Router({ mergeParams: true });
 const validId = value => typeof value === 'string' && /^[1-9]\d{0,17}$/.test(value);
 
@@ -24,11 +25,9 @@ router.get('/', async (req, res) => {
 });
 
 router.get('/editor', async (req, res) => {
-  const { rows } = await pool.query(
-    "SELECT name FROM users WHERE id = $1 AND role = 'user' AND allow_coach_workouts", [req.params.id]
-  );
-  if (!rows.length) return res.status(403).json({ error: 'Подопечный должен разрешить назначения в профиле' });
-  res.json({ trainee_name: rows[0].name });
+  const trainee = await findTrainee(pool, req.dbUser.id, req.params.id);
+  if (!trainee) return res.status(403).json({ error: 'Аккаунт не найден среди ваших подопечных' });
+  res.json({ trainee_name: trainee.name });
 });
 
 router.get('/:workoutId', async (req, res) => {
@@ -37,7 +36,7 @@ router.get('/:workoutId', async (req, res) => {
     `SELECT w.id, TO_CHAR(w.date, 'YYYY-MM-DD') AS date, w.coach_plan, w.coach_plan_version, u.name AS trainee_name
      FROM workouts w JOIN users u ON u.id = w.user_id
      WHERE w.id = $1 AND w.assigned_by = $2 AND w.user_id = $3 AND w.coach_plan IS NOT NULL
-       AND u.role = 'user' AND u.allow_coach_workouts`,
+       AND u.role = 'user'`,
     [req.params.workoutId, req.dbUser.id, req.params.id]
   );
   if (!rows.length) return res.status(404).json({ error: 'План недоступен для редактирования' });
@@ -82,8 +81,8 @@ async function save(req, res, start = false) {
   if (workoutId !== undefined && !validId(workoutId)) return res.status(404).json({ error: 'Тренировка не найдена' });
   const result = await withWorkoutOwnerLock(id, async (db, owner) => {
     const coachId = req.dbUser.id;
-    if (owner?.role !== 'user' || !owner.allow_coach_workouts) {
-      return { status: 403, error: 'Подопечный должен разрешить назначения в профиле' };
+    if (owner?.role !== 'user' || !await findTrainee(db, coachId, id)) {
+      return { status: 403, error: 'Аккаунт не найден среди ваших подопечных' };
     }
     if (start) {
       const { rows } = await db.query(

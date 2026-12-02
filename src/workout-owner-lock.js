@@ -5,7 +5,7 @@ async function withWorkoutOwnerLock(userId, action) {
   try {
     await client.query('BEGIN');
     const { rows } = await client.query(
-      'SELECT id, name, role, allow_coach_workouts FROM users WHERE id = $1 FOR UPDATE', [userId]
+      'SELECT id, role FROM users WHERE id = $1 FOR UPDATE', [userId]
     );
     const result = await action(client, rows[0]);
     await client.query('COMMIT');

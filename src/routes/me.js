@@ -8,20 +8,11 @@ router.get('/', (req, res) => {
     name: req.dbUser.name,
     username: req.dbUser.username,
     role: req.dbUser.role,
-    allow_coach_workouts: req.dbUser.allow_coach_workouts === true,
     avatar_data: req.dbUser.avatar_data,
     goals: req.dbUser.goals_json,
   });
 });
 
-router.put('/coach-workouts', async (req, res) => {
-  const allowed = req.body?.allowed;
-  if (req.dbUser.role !== 'user' || typeof allowed !== 'boolean') {
-    return res.status(400).json({ error: 'Укажите, разрешены ли назначения' });
-  }
-  await pool.query('UPDATE users SET allow_coach_workouts = $2 WHERE id = $1', [req.dbUser.id, allowed]);
-  res.json({ allowed });
-});
 
 router.put('/', async (req, res) => {
   const { name } = req.body;

@@ -184,6 +184,7 @@
     #copy-trainee-dialog input, #copy-trainee-dialog select { width:100%; min-height:44px; margin-top:4px; }
     #copy-trainee-dialog .input-field { text-align:left; }
     #copy-trainee-dialog .plan-hint { margin-top:10px; }
+    #copy-trainee-login-field[hidden] { display:none; }
   </style>
 </head>
 <body>
@@ -236,6 +237,10 @@
     <form id="copy-trainee-form">
       <h2 id="copy-trainee-heading">Скопировать подопечному</h2>
       <label>Подопечный<select id="copy-trainee-id" required></select></label>
+      <label id="copy-trainee-login-field" hidden>Логин подопечного
+        <input id="copy-trainee-login" class="input-field" type="text" maxlength="100" autocapitalize="none" autocomplete="off">
+        <span class="plan-hint">У этой анкеты пока нет аккаунта. Укажи точный логин, чтобы связать её с календарём клиента.</span>
+      </label>
       <label>Дата<input id="copy-trainee-date" class="input-field" type="date" required></label>
       <p id="copy-trainee-status" class="plan-hint" role="status"></p>
       <button class="btn-primary" id="copy-trainee-confirm" type="submit" disabled>Скопировать</button>
@@ -756,6 +761,8 @@
     const copyStatus = document.getElementById('copy-trainee-status');
     const copyConfirm = document.getElementById('copy-trainee-confirm');
     const copyClose = document.getElementById('copy-trainee-close');
+    const copyLoginField = document.getElementById('copy-trainee-login-field');
+    const copyLogin = document.getElementById('copy-trainee-login');
     let copyLoading = false;
     let copySaving = false;
 
@@ -771,29 +778,52 @@
       copyConfirm.textContent = mode === 'live' ? 'Открыть тренировку' : 'Скопировать';
       copyRecipient.replaceChildren(new Option('Выберите подопечного', ''));
       copyRecipient.disabled = true;
+      copyLogin.value = '';
+      syncCopyRecipient();
       copyDate.value = localToday();
       copyConfirm.disabled = true;
       copyStatus.textContent = 'Загрузка…';
       copyDialog.showModal();
       try {
-        const trainees = await api.get('/api/coaching/trainees');
-        if (!trainees) return;
-        const eligible = trainees.filter(trainee => trainee.allow_coach_workouts);
-        for (const trainee of eligible) {
+        const [trainees, records] = await Promise.all([
+          api.get('/api/coaching/trainees'), api.get('/api/assessments')
+        ]);
+        if (!trainees || !records) return;
+        for (const trainee of trainees) {
           copyRecipient.add(new Option(`${trainee.name} · @${trainee.username}`, trainee.id));
         }
-        copyRecipient.disabled = eligible.length === 0;
-        copyStatus.textContent = eligible.length ? '' : 'Подопечный должен разрешить назначения в своём профиле.';
+        const manual = records.filter(record => !record.trainee_id);
+        for (const record of manual) {
+          const date = new Date(record.test_date + 'T12:00:00').toLocaleDateString('ru-RU');
+          copyRecipient.add(new Option(`${record.client_name} · анкета ${date}`, 'assessment:' + record.id));
+        }
+        const hasTrainees = trainees.length || manual.length;
+        copyRecipient.disabled = !hasTrainees;
+        copyStatus.textContent = hasTrainees ? '' : 'Список пуст. Добавь подопечного через анкету.';
       } catch (error) {
         copyStatus.textContent = error.message;
       } finally { copyLoading = false; }
     }
 
-    copyRecipient.onchange = () => { copyConfirm.disabled = !copyRecipient.value; };
+    function syncCopyRecipient() {
+      const manual = copyRecipient.value.startsWith('assessment:');
+      copyLoginField.hidden = !manual;
+      copyLogin.required = manual;
+      copyConfirm.disabled = !copyRecipient.value || (manual && !copyLogin.value.trim());
+    }
+    copyRecipient.onchange = () => {
+      copyLogin.value = '';
+      copyStatus.textContent = '';
+      syncCopyRecipient();
+    };
+    copyLogin.oninput = syncCopyRecipient;
     document.getElementById('copy-trainee-form').onsubmit = async event => {
       event.preventDefault();
       if (!canCopyToTrainee || copySaving || !copyRecipient.value || !copyDate.value) return;
-      const targetId = copyRecipient.value;
+      let targetId = copyRecipient.value;
+      const manual = targetId.startsWith('assessment:');
+      const username = copyLogin.value.trim();
+      if (manual && !username) return;
       const groups = groupByExercise();
       const included = new Set(groups.map(group => group.exercise_id));
       const payload = {
@@ -807,9 +837,22 @@
         supersets: supersets.map(pair => [String(pair.exercise_id_1), String(pair.exercise_id_2)])
           .filter(pair => pair.every(id => included.has(id)))
       };
-      copySaving = copyRecipient.disabled = copyDate.disabled = copyConfirm.disabled = copyClose.disabled = true;
+      copySaving = copyRecipient.disabled = copyDate.disabled = copyConfirm.disabled = copyClose.disabled = copyLogin.disabled = true;
       copyStatus.textContent = 'Сохранение…';
       try {
+        if (manual) {
+          const recordOption = copyRecipient.selectedOptions[0];
+          const linked = await api.put('/api/coaching/trainees/link-assessment/' + encodeURIComponent(targetId.slice('assessment:'.length)), { username });
+          if (!linked) return;
+          targetId = String(linked.id);
+          recordOption.remove();
+          if (![...copyRecipient.options].some(option => option.value === targetId)) {
+            copyRecipient.add(new Option(`${linked.name} · @${linked.username}`, targetId));
+          }
+          copyRecipient.value = targetId;
+          copyLogin.value = '';
+          copyLoginField.hidden = true;
+        }
         const endpoint = '/api/coaching/trainees/' + encodeURIComponent(targetId) + '/assignments';
         const result = traineeDialogMode === 'live'
           ? await api.post(endpoint + '/start', { date: payload.date })
@@ -824,7 +867,8 @@
       } catch (error) {
         copyStatus.textContent = error.message;
       } finally {
-        copySaving = copyRecipient.disabled = copyDate.disabled = copyConfirm.disabled = copyClose.disabled = false;
+        copySaving = copyRecipient.disabled = copyDate.disabled = copyClose.disabled = copyLogin.disabled = false;
+        syncCopyRecipient();
       }
     };
 
