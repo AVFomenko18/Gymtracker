@@ -60,8 +60,8 @@
       api.get('/api/health-questionnaires/received')
     ]);
     if (!registered || !records || !screenings) return;
-    trainees = registered;
-    const linked = new Map(trainees.map(trainee => [String(trainee.id), { ...trainee, connected: true, records: [] }]));
+    trainees = registered.filter(trainee => trainee.connected);
+    const linked = new Map(registered.map(trainee => [String(trainee.id), { ...trainee, records: [] }]));
     for (const screening of screenings) {
       const id = String(screening.id);
       if (!linked.has(id)) linked.set(id, { ...screening, records: [] });
@@ -95,7 +95,7 @@
     clientView.hidden = false;
     byId('client-name').textContent = client.name;
     byId('client-type').textContent = client.username ? '@' + client.username : 'Клиент без подключённого аккаунта';
-    const buttons = (client.connected ? tabs : tabs.slice(0, 1)).map(([key, label]) => {
+    const buttons = (client.connected ? tabs : client.id ? tabs.slice(0, 2) : tabs.slice(0, 1)).map(([key, label]) => {
       const button = element('button', label, 'btn-primary');
       button.type = 'button';
       button.dataset.panel = key;
@@ -248,6 +248,39 @@
     content.append(element('p', 'Загрузка…', 'coach-muted'));
     try {
       const endpoint = '/api/coaching/trainees/' + encodeURIComponent(client.id);
+      if (key === 'workouts') {
+        const [plans, history] = await Promise.all([
+          api.get(endpoint + '/assignments'),
+          client.connected ? api.get(endpoint + '/workouts') : []
+        ]);
+        if (version !== requestVersion || !plans || !history) return;
+        content.replaceChildren();
+        if (client.allow_coach_workouts) {
+          const create = element('a', '+ Новая тренировка', 'btn-primary');
+          create.href = '/workout.html?trainee=' + encodeURIComponent(client.id);
+          content.append(create);
+        } else {
+          content.append(element('p', 'Для назначения подопечный может открыть доступ в своём профиле.', 'coach-muted'));
+        }
+        if (plans.length) {
+          content.append(element('h3', 'Назначенные тренировки'));
+          for (const plan of plans) {
+            const card = element('article', '', 'card');
+            card.append(element('h3', plan.title), element('p', dateLabel(plan.date) + ' · ' + plan.exercise_count + ' упр.', 'coach-muted'));
+            if (client.allow_coach_workouts) {
+              const edit = element('a', 'Редактировать', 'btn-outline');
+              edit.href = '/workout.html?trainee=' + encodeURIComponent(client.id) + '&id=' + encodeURIComponent(plan.id);
+              card.append(edit);
+            }
+            content.append(card);
+          }
+        }
+        if (client.connected) {
+          content.append(element('h3', 'История подопечного'));
+          renderRecords('workouts', history);
+        }
+        return;
+      }
       const data = await api.get(endpoint + (key === 'workouts' ? '/workouts' : '/details'));
       if (version !== requestVersion || !data) return;
       content.replaceChildren();
@@ -269,5 +302,11 @@
   loadDirectory().then(() => {
     status.hidden = true;
     directory.hidden = false;
+    const traineeId = new URLSearchParams(location.search).get('trainee');
+    const client = traineeId && clients.find(entry => String(entry.id) === traineeId);
+    if (client) {
+      openClient(client);
+      openPanel('workouts');
+    }
   }).catch(error => { status.textContent = error.message; });
 })();

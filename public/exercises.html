@@ -224,14 +224,23 @@
     const params = new URLSearchParams(location.search);
     const selectMode = params.get('mode') === 'select'; // selecting for workout
     const workoutId = params.get('workoutId');
+    const traineeId = params.get('trainee');
+
+    function workoutUrl(exerciseId) {
+      const target = new URLSearchParams();
+      if (workoutId) target.set('id', workoutId);
+      if (traineeId) target.set('trainee', traineeId);
+      if (exerciseId) target.set('addExercise', exerciseId);
+      return '/workout.html?' + target;
+    }
 
     document.getElementById('page-title').textContent = selectMode ? 'Выбрать упражнение' : 'Упражнения';
 
     document.getElementById('back-btn').onclick = goBack;
 
     function goBack() {
-      if (selectMode && workoutId) {
-        location.href = `/workout.html?id=${workoutId}`;
+      if (selectMode && (workoutId || traineeId)) {
+        location.href = workoutUrl();
       } else {
         location.href = '/';
       }
@@ -474,7 +483,7 @@
         html += `<div class="group-title">${mg}</div>`;
         for (const ex of list) {
           const isCustom = ex.user_id !== null;
-          const selectAttr = selectMode ? `onclick="selectExercise('${ex.id}','${ex.name.replace(/'/g,"&#39;")}')"` : '';
+          const selectAttr = selectMode ? `onclick="selectExercise('${ex.id}')"` : '';
           html += `<div class="exercise-item${selectMode?' selecting':''}" ${selectMode ? selectAttr : ''}>
             <span style="font-size:18px;flex-shrink:0">${muscleIcon(ex.muscle_group)}</span>
             <span class="ex-name">${ex.name}</span>
@@ -491,11 +500,9 @@
       document.getElementById('list').innerHTML = html;
     }
 
-    async function selectExercise(id, name) {
-      if (!selectMode || !workoutId) return;
-      // Store selected exercise in sessionStorage and go back
-      sessionStorage.setItem('selectedExercise', JSON.stringify({ id, name }));
-      location.href = `/workout.html?id=${workoutId}&addExercise=${id}`;
+    function selectExercise(id) {
+      if (!selectMode || (!workoutId && !traineeId)) return;
+      location.href = workoutUrl(id);
     }
 
     // Modal

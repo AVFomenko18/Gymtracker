@@ -1,6 +1,7 @@
 const express = require('express');
 const pool = require('../db');
 const requireCoach = require('../middleware/coach');
+const assignmentsRouter = require('./workout-assignments');
 
 const router = express.Router();
 router.use((req, res, next) => {
@@ -11,11 +12,17 @@ router.use((req, res, next) => {
 router.use('/connection', (req, res) => {
   res.status(410).json({ error: 'Подключение тренера больше не используется' });
 });
+router.use('/trainees/:id/assignments', requireCoach, assignmentsRouter);
 
 router.get('/trainees', requireCoach, async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT u.id, u.name, u.username, l.share_details FROM coach_links l JOIN users u ON u.id = l.trainee_id
-     WHERE l.coach_id = $1 AND u.role = 'user' ORDER BY u.name, u.id`,
+    `SELECT u.id, u.name, u.username, u.allow_coach_workouts, l.share_details,
+            l.coach_id IS NOT NULL AS connected
+     FROM users u LEFT JOIN coach_links l ON l.trainee_id = u.id AND l.coach_id = $1
+     WHERE u.role = 'user' AND (u.allow_coach_workouts OR l.coach_id IS NOT NULL OR EXISTS (
+       SELECT 1 FROM workouts w WHERE w.user_id = u.id AND w.assigned_by = $1
+     ))
+     ORDER BY u.name, u.id`,
     [req.dbUser.id]
   );
   res.json(rows);

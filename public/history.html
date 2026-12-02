@@ -73,7 +73,7 @@
         <div class="workout-card">
           <div class="workout-info" onclick="location.href='/workout.html?id=${w.id}'">
             <div class="workout-title">${formatDate(w.date)}</div>
-            <div class="workout-sub">${w.total_sets} подходов</div>
+            <div class="workout-sub">${w.assigned ? 'От тренера · ' : ''}${w.total_sets} подходов</div>
           </div>
           <div class="tonnage-badge">${parseFloat(w.tonnage).toFixed(1)} кг</div>
           <button class="btn-delete-workout" onclick="deleteWorkout('${w.id}')">🗑</button>

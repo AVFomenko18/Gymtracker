@@ -28,6 +28,16 @@ function prepareCoachSchema() {
     );
     CREATE INDEX IF NOT EXISTS coach_links_coach_id ON coach_links(coach_id);
     ALTER TABLE coach_links ADD COLUMN IF NOT EXISTS share_details BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS allow_coach_workouts BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE workouts ADD COLUMN IF NOT EXISTS assigned_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
+    ALTER TABLE workouts ADD COLUMN IF NOT EXISTS coach_plan JSONB;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_workout_assignment_per_day ON workouts(user_id, date)
+      WHERE coach_plan IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS workout_plan_exercises (
+      workout_id BIGINT NOT NULL REFERENCES workouts(id) ON DELETE CASCADE,
+      exercise_id BIGINT NOT NULL REFERENCES exercises(id),
+      PRIMARY KEY (workout_id, exercise_id)
+    );
 
     CREATE TABLE IF NOT EXISTS assessments (
       id BIGSERIAL PRIMARY KEY,
