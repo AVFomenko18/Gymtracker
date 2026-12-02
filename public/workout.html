@@ -173,6 +173,16 @@
     .coach-plan-fields label { display:block; margin:8px 0; }
     .coach-plan-fields .input-field { width:100%; text-align:left; }
     .plan-hint { color:var(--app-muted); font-size:13px; margin:4px 0 8px; }
+    #copy-trainee-dialog {
+      width:min(calc(100% - 24px), 508px); max-height:90dvh; margin:auto; padding:16px;
+      border:0; border-radius:21px; background:var(--tg-theme-bg-color);
+      color:var(--tg-theme-text-color);
+    }
+    #copy-trainee-dialog::backdrop { background:#17171c80; }
+    #copy-trainee-dialog label { display:block; margin-top:10px; font-size:14px; }
+    #copy-trainee-dialog input, #copy-trainee-dialog select { width:100%; min-height:44px; margin-top:4px; }
+    #copy-trainee-dialog .input-field { text-align:left; }
+    #copy-trainee-dialog .plan-hint { margin-top:10px; }
   </style>
 </head>
 <body>
@@ -221,6 +231,17 @@
     <button class="btn-superset" id="superset-btn" onclick="createSuperset()" disabled>⚡ Суперсет</button>
   </div>
 
+  <dialog id="copy-trainee-dialog" aria-labelledby="copy-trainee-heading">
+    <form id="copy-trainee-form">
+      <h2 id="copy-trainee-heading">Скопировать подопечному</h2>
+      <label>Подопечный<select id="copy-trainee-id" required></select></label>
+      <label>Дата<input id="copy-trainee-date" class="input-field" type="date" required></label>
+      <p id="copy-trainee-status" class="plan-hint" role="status"></p>
+      <button class="btn-primary" id="copy-trainee-confirm" type="submit" disabled>Скопировать</button>
+      <button class="btn-outline" id="copy-trainee-close" type="button">Отмена</button>
+    </form>
+  </dialog>
+
   <script src="/js/api.js"></script>
   <script src="/js/cache.js"></script>
   <script>
@@ -268,6 +289,7 @@
     let planDirty = false;
     let editingSet = null;
     let savingPlan = false;
+    let canCopyToTrainee = false;
     const htmlText = value => String(value ?? '').replace(/[&<>"']/g, c =>
       ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 
@@ -314,6 +336,7 @@
 
     async function init() {
       if (coachMode) return initCoach();
+      const profilePromise = api.get('/api/me').catch(() => null);
       let workout;
       if (existingId) {
         // Fetch exercises + workout data in parallel — cuts load time in half
@@ -366,6 +389,7 @@
         }
       }
 
+      canCopyToTrainee = (await profilePromise)?.role === 'coach';
       render();
 
       if (addExerciseId) {
@@ -579,6 +603,8 @@
         const copyBtn = existingId && !coachMode ? `<button class="btn-outline" onclick="copyWorkoutToToday()" style="width:100%;justify-content:center;margin-top:8px">
             📋 Скопировать на сегодня
           </button>` : '';
+        const copyToTrainee = canCopyToTrainee && ordered.length ? `<button class="btn-outline" type="button"
+          onclick="openTraineeCopy()" style="width:100%;justify-content:center;margin-top:8px">📋 Скопировать подопечному</button>` : '';
         const noExercises = ordered.length === 0;
         const loadBtn = noExercises ? `<button class="btn-outline" onclick="openLoadProgram()" style="width:100%;justify-content:center;margin-top:8px">
             📋 Начать по программе
@@ -586,11 +612,12 @@
         const saveBtn = !noExercises ? `<button class="btn-outline" onclick="openSaveProgram()" style="width:100%;justify-content:center;margin-top:8px">
             💾 Сохранить как программу
           </button>` : '';
-        if (loadBtn || saveBtn || copyBtn) {
+        if (loadBtn || saveBtn || copyBtn || copyToTrainee) {
           html += `<div class="card">
             ${loadBtn}
             ${saveBtn}
             ${copyBtn}
+            ${copyToTrainee}
           </div>`;
         }
       }
@@ -691,6 +718,72 @@
       sessionStorage.setItem('pendingExercises', JSON.stringify(exerciseIds));
       location.href = `/workout.html?id=${newWorkout.id}`;
     }
+
+    const copyDialog = document.getElementById('copy-trainee-dialog');
+    const copyRecipient = document.getElementById('copy-trainee-id');
+    const copyDate = document.getElementById('copy-trainee-date');
+    const copyStatus = document.getElementById('copy-trainee-status');
+    const copyConfirm = document.getElementById('copy-trainee-confirm');
+    const copyClose = document.getElementById('copy-trainee-close');
+    let copyLoading = false;
+    let copySaving = false;
+
+    copyClose.onclick = () => copyDialog.close();
+    copyDialog.addEventListener('cancel', event => { if (copySaving) event.preventDefault(); });
+
+    async function openTraineeCopy() {
+      if (!canCopyToTrainee || copyLoading || copyDialog.open) return;
+      copyLoading = true;
+      copyRecipient.replaceChildren(new Option('Выберите подопечного', ''));
+      copyRecipient.disabled = true;
+      copyDate.value = localToday();
+      copyConfirm.disabled = true;
+      copyStatus.textContent = 'Загрузка…';
+      copyDialog.showModal();
+      try {
+        const trainees = await api.get('/api/coaching/trainees');
+        if (!trainees) return;
+        const eligible = trainees.filter(trainee => trainee.allow_coach_workouts);
+        for (const trainee of eligible) {
+          copyRecipient.add(new Option(`${trainee.name} · @${trainee.username}`, trainee.id));
+        }
+        copyRecipient.disabled = eligible.length === 0;
+        copyStatus.textContent = eligible.length ? '' : 'Подопечный должен разрешить назначения в своём профиле.';
+      } catch (error) {
+        copyStatus.textContent = error.message;
+      } finally { copyLoading = false; }
+    }
+
+    copyRecipient.onchange = () => { copyConfirm.disabled = !copyRecipient.value; };
+    document.getElementById('copy-trainee-form').onsubmit = async event => {
+      event.preventDefault();
+      if (!canCopyToTrainee || copySaving || !copyRecipient.value || !copyDate.value) return;
+      const groups = groupByExercise();
+      const included = new Set(groups.map(group => group.exercise_id));
+      const payload = {
+        date: copyDate.value,
+        title: coachPlan?.title || 'Тренировка от тренера',
+        comment: coachPlan?.comment || '',
+        exercises: groups.map(group => ({
+          exercise_id: group.exercise_id,
+          sets: group.sets.filter(set => !set._placeholder).map(set => ({ weight: Number(set.weight), reps: Number(set.reps) }))
+        })),
+        supersets: supersets.map(pair => [String(pair.exercise_id_1), String(pair.exercise_id_2)])
+          .filter(pair => pair.every(id => included.has(id)))
+      };
+      copySaving = copyRecipient.disabled = copyDate.disabled = copyConfirm.disabled = copyClose.disabled = true;
+      copyStatus.textContent = 'Сохранение…';
+      try {
+        const result = await api.post('/api/coaching/trainees/' + encodeURIComponent(copyRecipient.value) + '/assignments', payload);
+        if (!result) return;
+        copyDialog.close();
+        showToast('Тренировка назначена подопечному');
+      } catch (error) {
+        copyStatus.textContent = error.message;
+      } finally {
+        copySaving = copyRecipient.disabled = copyDate.disabled = copyConfirm.disabled = copyClose.disabled = false;
+      }
+    };
 
     function goToExercisePicker() {
       if (coachMode) {
