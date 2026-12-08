@@ -2,6 +2,16 @@ const express = require('express');
 const pool = require('../db');
 const router = express.Router();
 const recipients = new Set(['sashechka', 'kontujeni']);
+const identificationFields = ['hq_fio', 'hq_dob', 'hq_city', 'hq_sign_date', 'hq_sign_name'];
+const questionnaireFields = [
+  ...identificationFields,
+  'hq_q1', 'hq_hemor', 'hq3_none', 'hq_cyc_len', 'hq_cyc_35', 'hq_cyc_char', 'hq_cyc_pms',
+  ...Array.from({ length: 16 }, (_, i) => 'hq_q' + (i + 5)),
+  ...Array.from({ length: 14 }, (_, i) => 'hq2_' + i),
+  ...Array.from({ length: 12 }, (_, i) => 'hq3_' + i),
+  ...Array.from({ length: 12 }, (_, i) => 'hq3d_' + i),
+  ...Array.from({ length: 7 }, (_, i) => 'hq4_' + i)
+];
 
 router.use((req, res, next) => {
   res.set('Cache-Control', 'no-store');
@@ -15,16 +25,39 @@ function requireRecipient(req, res, next) {
   next();
 }
 
-router.get('/status', async (req, res) => {
+async function ownQuestionnaire(user) {
+  if (user.role === 'coach') return null;
   const { rows } = await pool.query(
-    'SELECT 1 FROM health_questionnaires WHERE user_id = $1', [req.dbUser.id]);
-  res.json({ submitted: rows.length > 0, eligible: req.dbUser.role !== 'coach' });
+    `SELECT h.data, 'self' AS source FROM health_questionnaires h WHERE h.user_id = $1
+     UNION ALL
+     (SELECT answers.data, 'coach' AS source
+      FROM assessments a
+      JOIN users coach ON coach.id = a.user_id AND coach.role = 'coach'
+      CROSS JOIN LATERAL (
+        SELECT jsonb_object_agg(field.key, field.value) AS data
+        FROM jsonb_each(CASE WHEN jsonb_typeof(a.data) = 'object' THEN a.data ELSE '{}'::jsonb END) field
+        WHERE field.key = ANY($2::text[]) AND jsonb_typeof(field.value) IN ('string', 'boolean')
+        HAVING bool_or(field.key <> ALL($3::text[]) AND
+          (field.value = 'true'::jsonb OR
+           (jsonb_typeof(field.value) = 'string' AND field.value #>> '{}' ~ '[^[:space:]]')))
+      ) answers
+      WHERE a.trainee_id = $1
+        AND NOT EXISTS (SELECT 1 FROM health_questionnaires WHERE user_id = $1)
+      ORDER BY a.test_date DESC, a.updated_at DESC NULLS LAST, a.id DESC
+      LIMIT 1)`,
+    [user.id, questionnaireFields, identificationFields]
+  );
+  return rows[0] || null;
+}
+
+router.get('/status', async (req, res) => {
+  const questionnaire = await ownQuestionnaire(req.dbUser);
+  res.json({ submitted: Boolean(questionnaire), eligible: req.dbUser.role !== 'coach' });
 });
 
 router.get('/mine', async (req, res) => {
-  const { rows } = await pool.query(
-    'SELECT data FROM health_questionnaires WHERE user_id = $1', [req.dbUser.id]);
-  res.json({ data: rows[0]?.data || null });
+  const questionnaire = await ownQuestionnaire(req.dbUser);
+  res.json(questionnaire || { data: null });
 });
 
 router.put('/mine', async (req, res) => {

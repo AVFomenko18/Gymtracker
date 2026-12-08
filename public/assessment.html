@@ -289,12 +289,14 @@ const storageSuffix = profile.id + (draftId ? ':' + draftId : '');
 const draftKey = 'ipro:' + storageSuffix;
 const recordKey = 'ipro_current_id:' + storageSuffix;
 let healthData = null;
+let healthSource = null;
 if (healthMode) {
   try {
     const path = sharedUserId ? '/received/' + encodeURIComponent(sharedUserId) : '/mine';
     const response = await api.get('/api/health-questionnaires' + path);
     if (!response) return;
     healthData = response.data;
+    healthSource = response.source;
   } catch (error) {
     alert(error.message);
     location.replace(sharedUserId ? '/coaching.html' : '/');
@@ -660,13 +662,19 @@ if (healthMode) {
     const sharing = document.createElement('div');
     sharing.className = 'card';
     sharing.innerHTML = '<label class="chk"><input type="checkbox" id="health-share"><span>Я согласен передать ответы тренеру</span></label>';
-    if (healthData) {
+    if (healthSource === 'coach') {
+      const source = document.createElement('p');
+      source.className = 'sub';
+      source.textContent = 'Анкету заполнил тренер. Можно дополнить ответы и отправить свою версию.';
+      document.querySelector('#hq h1').after(source);
+    }
+    if (healthSource === 'self') {
       const revoke = document.createElement('button');
       revoke.type = 'button';
       revoke.className = 'btn clr';
-      revoke.textContent = 'Отозвать анкету';
+      revoke.textContent = 'Отозвать мои ответы';
       revoke.onclick = async () => {
-        if (!confirm('Удалить анкету и отозвать доступ тренеров к ответам?')) return;
+        if (!confirm('Удалить эту версию анкеты и отозвать доступ тренеров к вашим ответам?')) return;
         try {
           if (await api.delete('/api/health-questionnaires/mine')) location.href = '/';
         } catch (error) { alert(error.message); }
