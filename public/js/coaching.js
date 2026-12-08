@@ -141,6 +141,73 @@
     return form;
   }
 
+  function accountSearchForm(record) {
+    const form = element('form', '', 'link-form');
+    const label = element('label', 'Логин или имя зарегистрированного сегодня', 'coach-muted');
+    const query = element('input', '', 'input-field');
+    query.required = true;
+    query.maxLength = 100;
+    query.autocomplete = 'off';
+    query.autocapitalize = 'none';
+    label.append(query);
+    const searchButton = element('button', 'Найти аккаунт', 'btn-outline');
+    const result = element('div', '', 'link-form');
+    const message = element('p', '', 'coach-muted');
+    message.setAttribute('role', 'status');
+    form.append(label, searchButton, result, message);
+    query.oninput = () => { result.replaceChildren(); message.textContent = ''; };
+    const endpoint = '/api/assessments/' + encodeURIComponent(record.id);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const term = query.value.trim();
+      if (!term || searchButton.disabled) return;
+      result.replaceChildren();
+      searchButton.disabled = query.disabled = true;
+      message.textContent = 'Ищем аккаунт…';
+      try {
+        const accounts = await api.get(endpoint + '/trainee-candidates?q=' + encodeURIComponent(term));
+        if (!accounts) return;
+        message.textContent = accounts.length ? '' : 'Аккаунт не найден. Проверьте точный логин.';
+        if (!accounts.length) return;
+        const select = element('select');
+        const candidates = element('label', 'Выберите аккаунт', 'coach-muted');
+        candidates.append(select);
+        select.add(new Option('Выберите по имени и логину', ''));
+        for (const account of accounts) {
+          const date = account.registered_date ? ' · ' + dateLabel(account.registered_date) : '';
+          select.add(new Option(account.name + ' · @' + account.username + date, account.id));
+        }
+        const link = element('button', 'Привязать анкету и оценку', 'btn-primary');
+        link.type = 'button';
+        link.disabled = true;
+        select.onchange = () => { link.disabled = !select.value; };
+        link.onclick = async () => {
+          const account = accounts.find(entry => String(entry.id) === select.value);
+          if (!account) return;
+          const origin = selected;
+          link.disabled = select.disabled = query.disabled = searchButton.disabled = true;
+          try {
+            if (!await api.put(endpoint + '/trainee', { trainee_id: account.id, username: account.username })) return;
+            await loadDirectory();
+            if (selected !== origin || activeTab !== 'assessments') return;
+            const client = clients.find(entry => String(entry.id) === String(account.id));
+            if (client) openClient(client);
+          } catch (error) {
+            message.textContent = error.message;
+          } finally {
+            link.disabled = select.disabled = query.disabled = searchButton.disabled = false;
+          }
+        };
+        result.append(candidates, link);
+      } catch (error) {
+        message.textContent = error.message;
+      } finally {
+        searchButton.disabled = query.disabled = false;
+      }
+    };
+    return form;
+  }
+
   function renderAssessments(client) {
     if (client.screening) {
       const card = element('article', '', 'card');
@@ -165,9 +232,10 @@
       row.append(link);
       if (record.total_score !== null) row.append(element('strong', record.total_score + ' балл.'));
       card.append(row);
-      if (trainees.length) {
+      if (!record.trainee_id || trainees.some(trainee => String(trainee.id) === String(record.trainee_id))) {
         const details = element('details');
-        details.append(element('summary', 'Привязка к аккаунту', 'coach-muted'), assessmentLinkForm(record));
+        details.append(element('summary', 'Привязка к аккаунту', 'coach-muted'),
+          record.trainee_id ? assessmentLinkForm(record) : accountSearchForm(record));
         card.append(details);
       }
       const remove = element('button', 'Удалить оценку', 'btn-danger');

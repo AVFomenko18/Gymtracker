@@ -1,6 +1,7 @@
 const express = require('express');
 const pool = require('../db');
 const router = express.Router();
+const validId = value => /^[1-9]\d{0,17}$/.test(String(value));
 
 // List assessments (for the client list view)
 router.get('/', async (req, res) => {
@@ -50,11 +51,45 @@ router.post('/', async (req, res) => {
   res.json({ id: result.rows[0].id });
 });
 
+router.get('/:id/trainee-candidates', async (req, res) => {
+  const search = typeof req.query.q === 'string' ? req.query.q.trim().replace(/^@/, '') : '';
+  if (!validId(req.params.id) || !search || search.length > 100) {
+    return res.status(400).json({ error: 'Введите точный логин или имя нового подопечного' });
+  }
+  const { rows } = await pool.query(
+    `SELECT u.id, u.name, u.username,
+            TO_CHAR(u.created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD') AS registered_date
+     FROM users u
+     WHERE u.role = 'user' AND u.username IS NOT NULL
+       AND EXISTS (SELECT 1 FROM assessments a WHERE a.id = $1 AND a.user_id = $2 AND a.trainee_id IS NULL)
+       AND (u.username = lower($3) OR (
+         (u.created_at AT TIME ZONE 'Europe/Moscow')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Moscow')::date
+         AND lower($3) IN (lower(u.name), lower(split_part(u.name, ' ', 1)))
+       ))
+     ORDER BY (u.username = lower($3)) DESC, u.created_at DESC, u.id DESC
+     LIMIT 20`,
+    [req.params.id, req.dbUser.id, search]
+  );
+  res.json(rows);
+});
+
 router.put('/:id/trainee', async (req, res) => {
-  const { trainee_id } = req.body;
-  const validId = value => /^[1-9]\d{0,17}$/.test(String(value));
+  const { trainee_id, username } = req.body;
   if (!validId(req.params.id) || (trainee_id !== null && !validId(trainee_id))) {
     return res.status(400).json({ error: 'Некорректная анкета или подопечный' });
+  }
+  if (typeof username === 'string') {
+    if (!validId(trainee_id)) return res.status(400).json({ error: 'Выберите аккаунт подопечного' });
+    const { rows } = await pool.query(
+      `UPDATE assessments a SET trainee_id = u.id
+       FROM users u
+       WHERE a.id = $1 AND a.user_id = $2 AND u.id = $3 AND u.username = $4 AND u.role = 'user'
+         AND (a.trainee_id IS NULL OR a.trainee_id = u.id)
+       RETURNING a.id`,
+      [req.params.id, req.dbUser.id, trainee_id, username]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Анкета уже привязана или аккаунт недоступен' });
+    return res.json({ ok: true });
   }
   const result = await pool.query(
     `UPDATE assessments SET trainee_id = $3
