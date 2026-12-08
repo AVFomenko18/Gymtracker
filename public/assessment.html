@@ -243,9 +243,9 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
   </div>
 </section>
 
-<!-- ============ CLIENTS / HISTORY ============ -->
+<!-- ============ COACH NOTES ============ -->
 <section class="page" id="notes">
-  <h1 id="notes-heading">Заметки</h1>
+  <h1 id="notes-heading">Общие заметки</h1>
   <div class="card">
     <textarea id="notes-text" aria-labelledby="notes-heading" maxlength="50000" disabled></textarea>
     <p id="notes-status" role="status"></p>
@@ -644,11 +644,12 @@ function exportPDF(){
     alert('Не удалось сохранить. Сделай скриншоты формы как временный вариант, сообщи об ошибке.');
   }
 }
-Object.assign(window, { tab, clearAll, saveToServer, exportPDF });
 if (healthMode) {
-  document.querySelector('.tabs').hidden = true;
-  document.querySelector('.tabs').style.display = 'none';
+  document.querySelector('.tabs').remove();
+  document.getElementById('fa').remove();
+  document.getElementById('notes').remove();
   document.querySelector('.hd-title').textContent = 'Анкета здоровья';
+  document.querySelector('#hq .print-head').textContent = 'Анкета состояния здоровья';
   document.getElementById('assessment-back').onclick = () => { location.href = sharedUserId ? '/coaching.html' : '/'; };
   tab('hq');
   const bar = document.querySelector('.bar');
@@ -694,6 +695,8 @@ if (healthMode) {
       } finally { action.disabled = false; }
     };
   }
+} else {
+  Object.assign(window, { tab, clearAll, saveToServer, exportPDF });
 }
 document.body.hidden = false;
 if (draftId && !healthMode) {

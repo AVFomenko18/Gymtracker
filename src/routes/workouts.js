@@ -3,6 +3,12 @@ const router = express.Router();
 const pool = require('../db');
 const withWorkoutOwnerLock = require('../workout-owner-lock');
 
+function visibleWorkout(workout, user) {
+  if (!workout.coach_plan || user.role === 'coach') return workout;
+  const { comment, ...plan } = workout.coach_plan;
+  return { ...workout, coach_plan: plan };
+}
+
 // List workouts — one per date, prefer the one with most sets
 router.get('/', async (req, res) => {
   const result = await pool.query(
@@ -36,7 +42,7 @@ router.post('/', async (req, res) => {
       'INSERT INTO workouts (user_id, date) VALUES ($1, $2) RETURNING *', [req.dbUser.id, date]);
     return { workout: created.rows[0], status: 201 };
   });
-  res.status(result.status).json(result.workout);
+  res.status(result.status).json(visibleWorkout(result.workout, req.dbUser));
 });
 
 // Get workout with all sets + supersets
@@ -66,7 +72,7 @@ router.get('/:id', async (req, res) => {
     [req.params.id]
   );
 
-  res.json({ ...workout.rows[0], sets: sets.rows, supersets: supersets.rows });
+  res.json({ ...visibleWorkout(workout.rows[0], req.dbUser), sets: sets.rows, supersets: supersets.rows });
 });
 
 // Create superset
@@ -124,7 +130,7 @@ router.put('/:id', async (req, res) => {
   });
   if (!result) return res.status(409).json({ error: 'На эту дату уже есть тренировка. Выберите другую дату.' });
   if (!result.rows.length) return res.status(404).json({ error: 'Not found' });
-  res.json(result.rows[0]);
+  res.json(visibleWorkout(result.rows[0], req.dbUser));
 });
 
 // Delete workout

@@ -318,7 +318,14 @@
     location.href = draftUrl();
   };
   search.oninput = renderDirectory;
-  loadDirectory().then(() => {
+  async function init() {
+    const profile = await api.get('/api/me');
+    if (!profile) return;
+    if (profile.role !== 'coach') {
+      location.replace('/profile.html');
+      return;
+    }
+    await loadDirectory();
     status.hidden = true;
     directory.hidden = false;
     const traineeId = new URLSearchParams(location.search).get('trainee');
@@ -328,5 +335,6 @@
       openClient(client);
       openPanel('workouts');
     }
-  }).catch(error => { status.textContent = error.message; });
+  }
+  init().catch(error => { status.textContent = error.message; });
 })();

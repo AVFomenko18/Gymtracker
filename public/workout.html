@@ -541,8 +541,7 @@
         </div>`;
       } else if (coachPlan) {
         html += `<div class="card"><strong>${htmlText(coachPlan.title)}</strong>
-          <div class="plan-hint">Тренировка от тренера</div>
-          ${coachPlan.comment ? `<p>${htmlText(coachPlan.comment)}</p>` : ''}</div>`;
+          <div class="plan-hint">Тренировка от тренера</div></div>`;
       }
 
       if (!selectMode) {
